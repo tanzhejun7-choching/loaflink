@@ -1,0 +1,9 @@
+body:has(h1#loaflink-database-schema) {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+body:has(h1#loaflink-database-schema) pre code {
+  font-size: 11px;
+  line-height: 1.5;
+}

@@ -1,0 +1,363 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1490" role="img" aria-labelledby="title description">
+  <title id="title">LoafLink entity relationship diagram</title>
+  <desc id="description">Eleven PostgreSQL tables. Users own redirect resources, website sessions, grants, and bulk jobs. Each job has source rows. Short links reserve public codes, and each click or scan is recorded as one analytics event.</desc>
+  <style>
+    text { fill: #182E40; font: 15px ui-monospace, Menlo, Consolas, monospace }
+    .title { fill: white; font: bold 19px system-ui, sans-serif }
+    .heading, .key { font-weight: bold }
+    .muted { fill: #486174 }
+    .edge { fill: none; stroke: #668DB0; stroke-width: 2; stroke-linejoin: round }
+    .edge-label, .cardinality { paint-order: stroke; stroke: #F4F8FB; stroke-width: 6; stroke-linejoin: round }
+    .cardinality { font-weight: bold }
+    .rule { stroke: #D8E5EF }
+  </style>
+  <rect width="1540" height="1490" fill="#F4F8FB"/>
+
+  <path class="edge" d="M765 100 H1360 V340"/>
+  <text x="1245" y="237" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="1245" y="256" text-anchor="middle" class="edge-label">app_grants.user_id</text>
+  <text x="779" y="89" class="cardinality">1</text>
+  <text x="1371" y="326" class="cardinality">0..*</text>
+  <path class="edge" d="M1360 524 V690"/>
+  <text x="1360" y="594" text-anchor="middle" class="edge-label">app_grants.grant_id =</text>
+  <text x="1360" y="613" text-anchor="middle" class="edge-label">app_tokens.grant_id</text>
+  <text x="1371" y="545" class="cardinality">1</text>
+  <text x="1371" y="677" class="cardinality">0..*</text>
+  <path class="edge" d="M520 182 V225 H180 V340"/>
+  <text x="332" y="250" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="332" y="269" text-anchor="middle" class="edge-label">short_urls.user_id</text>
+  <text x="478" y="203" text-anchor="start" class="cardinality">1</text>
+  <text x="191" y="326" text-anchor="start" class="cardinality">0..*</text>
+  <path class="edge" d="M610 182 V340"/>
+  <text x="610" y="250" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="610" y="269" text-anchor="middle" class="edge-label">qrcodes.user_id</text>
+  <text x="621" y="203" text-anchor="start" class="cardinality">1</text>
+  <text x="621" y="326" text-anchor="start" class="cardinality">0..*</text>
+  <path class="edge" d="M700 182 V225 H1040 V340"/>
+  <text x="890" y="250" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="890" y="269" text-anchor="middle" class="edge-label">barcodes.user_id</text>
+  <text x="711" y="203" text-anchor="start" class="cardinality">1</text>
+  <text x="1051" y="326" text-anchor="start" class="cardinality">0..*</text>
+  <path class="edge" d="M180 524 V640 H520 V690"/>
+  <text x="332" y="595" text-anchor="middle" class="edge-label">short_urls.shortlink_id =</text>
+  <text x="332" y="614" text-anchor="middle" class="edge-label">analytics.shortlink_id</text>
+  <text x="191" y="545" text-anchor="start" class="cardinality">0..1</text>
+  <text x="477" y="677" text-anchor="start" class="cardinality">0..*</text>
+  <path class="edge" d="M610 524 V690"/>
+  <text x="610" y="595" text-anchor="middle" class="edge-label">qrcodes.qrcode_id =</text>
+  <text x="610" y="614" text-anchor="middle" class="edge-label">analytics.qrcode_id</text>
+  <text x="621" y="545" text-anchor="start" class="cardinality">0..1</text>
+  <text x="621" y="677" text-anchor="start" class="cardinality">0..*</text>
+  <path class="edge" d="M1040 524 V640 H700 V690"/>
+  <text x="890" y="595" text-anchor="middle" class="edge-label">barcodes.barcode_id =</text>
+  <text x="890" y="614" text-anchor="middle" class="edge-label">analytics.barcode_id</text>
+  <text x="1051" y="545" text-anchor="start" class="cardinality">0..1</text>
+  <text x="711" y="677" text-anchor="start" class="cardinality">0..*</text>
+  <rect x="455" y="24" width="310" height="158" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M463 24 H757 Q765 24 765 32 V52 H455 V32 Q455 24 463 24Z" fill="#2F6496"/>
+  <text x="610" y="44" text-anchor="middle" class="title">users</text>
+  <path class="rule" d="M597 52 V182"/>
+  <path class="rule" d="M713 52 V182"/>
+  <text x="467" y="70" text-anchor="start" class="heading">Column name</text>
+  <text x="609" y="70" text-anchor="start" class="heading">Data type</text>
+  <text x="725" y="70" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M455 78 H765"/>
+  <text x="467" y="96" text-anchor="start" class="">user_id</text>
+  <text x="609" y="96" text-anchor="start" class="">INTEGER</text>
+  <text x="725" y="96" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M455 104 H765"/>
+  <text x="467" y="122" text-anchor="start" class="">username</text>
+  <text x="609" y="122" text-anchor="start" class="">TEXT</text>
+  <text x="725" y="122" text-anchor="start" class="key">UK</text>
+  <path class="rule" d="M455 130 H765"/>
+  <text x="467" y="148" text-anchor="start" class="">email</text>
+  <text x="609" y="148" text-anchor="start" class="">TEXT</text>
+  <text x="725" y="148" text-anchor="start" class="key">UK</text>
+  <path class="rule" d="M455 156 H765"/>
+  <text x="467" y="174" text-anchor="start" class="muted">...</text>
+  <text x="609" y="174" text-anchor="start" class="muted">...</text>
+  <text x="725" y="174" text-anchor="start" class="muted">...</text>
+  <rect x="25" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M33 340 H327 Q335 340 335 348 V368 H25 V348 Q25 340 33 340Z" fill="#2F6496"/>
+  <text x="180" y="360" text-anchor="middle" class="title">short_urls</text>
+  <path class="rule" d="M167 368 V524"/>
+  <path class="rule" d="M283 368 V524"/>
+  <text x="37" y="386" text-anchor="start" class="heading">Column name</text>
+  <text x="179" y="386" text-anchor="start" class="heading">Data type</text>
+  <text x="295" y="386" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M25 394 H335"/>
+  <text x="37" y="412" text-anchor="start" class="">shortlink_id</text>
+  <text x="179" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="295" y="412" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M25 420 H335"/>
+  <text x="37" y="438" text-anchor="start" class="">user_id</text>
+  <text x="179" y="438" text-anchor="start" class="">INTEGER</text>
+  <text x="295" y="438" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M25 446 H335"/>
+  <text x="37" y="464" text-anchor="start" class="">original_url</text>
+  <text x="179" y="464" text-anchor="start" class="">TEXT</text>
+  <path class="rule" d="M25 472 H335"/>
+  <text x="37" y="490" text-anchor="start" class="">is_active</text>
+  <text x="179" y="490" text-anchor="start" class="">BOOLEAN</text>
+  <path class="rule" d="M25 498 H335"/>
+  <text x="37" y="516" text-anchor="start" class="muted">...</text>
+  <text x="179" y="516" text-anchor="start" class="muted">...</text>
+  <text x="295" y="516" text-anchor="start" class="muted">...</text>
+  <rect x="455" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M463 340 H757 Q765 340 765 348 V368 H455 V348 Q455 340 463 340Z" fill="#2F6496"/>
+  <text x="610" y="360" text-anchor="middle" class="title">qrcodes</text>
+  <path class="rule" d="M597 368 V524"/>
+  <path class="rule" d="M713 368 V524"/>
+  <text x="467" y="386" text-anchor="start" class="heading">Column name</text>
+  <text x="609" y="386" text-anchor="start" class="heading">Data type</text>
+  <text x="725" y="386" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M455 394 H765"/>
+  <text x="467" y="412" text-anchor="start" class="">qrcode_id</text>
+  <text x="609" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="725" y="412" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M455 420 H765"/>
+  <text x="467" y="438" text-anchor="start" class="">user_id</text>
+  <text x="609" y="438" text-anchor="start" class="">INTEGER</text>
+  <text x="725" y="438" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M455 446 H765"/>
+  <text x="467" y="464" text-anchor="start" class="">original_url</text>
+  <text x="609" y="464" text-anchor="start" class="">TEXT</text>
+  <path class="rule" d="M455 472 H765"/>
+  <text x="467" y="490" text-anchor="start" class="">tracking_code</text>
+  <text x="609" y="490" text-anchor="start" class="">TEXT</text>
+  <text x="725" y="490" text-anchor="start" class="key">UK</text>
+  <path class="rule" d="M455 498 H765"/>
+  <text x="467" y="516" text-anchor="start" class="muted">...</text>
+  <text x="609" y="516" text-anchor="start" class="muted">...</text>
+  <text x="725" y="516" text-anchor="start" class="muted">...</text>
+  <rect x="885" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M893 340 H1187 Q1195 340 1195 348 V368 H885 V348 Q885 340 893 340Z" fill="#2F6496"/>
+  <text x="1040" y="360" text-anchor="middle" class="title">barcodes</text>
+  <path class="rule" d="M1027 368 V524"/>
+  <path class="rule" d="M1143 368 V524"/>
+  <text x="897" y="386" text-anchor="start" class="heading">Column name</text>
+  <text x="1039" y="386" text-anchor="start" class="heading">Data type</text>
+  <text x="1155" y="386" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M885 394 H1195"/>
+  <text x="897" y="412" text-anchor="start" class="">barcode_id</text>
+  <text x="1039" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="1155" y="412" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M885 420 H1195"/>
+  <text x="897" y="438" text-anchor="start" class="">user_id</text>
+  <text x="1039" y="438" text-anchor="start" class="">INTEGER</text>
+  <text x="1155" y="438" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M885 446 H1195"/>
+  <text x="897" y="464" text-anchor="start" class="">original_url</text>
+  <text x="1039" y="464" text-anchor="start" class="">TEXT</text>
+  <path class="rule" d="M885 472 H1195"/>
+  <text x="897" y="490" text-anchor="start" class="">tracking_code</text>
+  <text x="1039" y="490" text-anchor="start" class="">TEXT</text>
+  <text x="1155" y="490" text-anchor="start" class="key">UK</text>
+  <path class="rule" d="M885 498 H1195"/>
+  <text x="897" y="516" text-anchor="start" class="muted">...</text>
+  <text x="1039" y="516" text-anchor="start" class="muted">...</text>
+  <text x="1155" y="516" text-anchor="start" class="muted">...</text>
+  <rect x="455" y="690" width="310" height="236" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M463 690 H757 Q765 690 765 698 V718 H455 V698 Q455 690 463 690Z" fill="#2F6496"/>
+  <text x="610" y="710" text-anchor="middle" class="title">analytics</text>
+  <path class="rule" d="M597 718 V926"/>
+  <path class="rule" d="M713 718 V926"/>
+  <text x="467" y="736" text-anchor="start" class="heading">Column name</text>
+  <text x="609" y="736" text-anchor="start" class="heading">Data type</text>
+  <text x="725" y="736" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M455 744 H765"/>
+  <text x="467" y="762" text-anchor="start" class="">event_id</text>
+  <text x="609" y="762" text-anchor="start" class="">BIGINT</text>
+  <text x="725" y="762" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M455 770 H765"/>
+  <text x="467" y="788" text-anchor="start" class="">shortlink_id</text>
+  <text x="609" y="788" text-anchor="start" class="">INTEGER</text>
+  <text x="725" y="788" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M455 796 H765"/>
+  <text x="467" y="814" text-anchor="start" class="">qrcode_id</text>
+  <text x="609" y="814" text-anchor="start" class="">INTEGER</text>
+  <text x="725" y="814" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M455 822 H765"/>
+  <text x="467" y="840" text-anchor="start" class="">barcode_id</text>
+  <text x="609" y="840" text-anchor="start" class="">INTEGER</text>
+  <text x="725" y="840" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M455 848 H765"/>
+  <text x="467" y="866" text-anchor="start" class="">event_type</text>
+  <text x="609" y="866" text-anchor="start" class="">TEXT</text>
+  <path class="rule" d="M455 874 H765"/>
+  <text x="467" y="892" text-anchor="start" class="">event_date</text>
+  <text x="609" y="892" text-anchor="start" class="" style="font-size:13px">TIMESTAMPTZ</text>
+  <path class="rule" d="M455 900 H765"/>
+  <text x="467" y="918" text-anchor="start" class="muted">...</text>
+  <text x="609" y="918" text-anchor="start" class="muted">...</text>
+  <text x="725" y="918" text-anchor="start" class="muted">...</text>
+  <rect x="1205" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1213 340 H1507 Q1515 340 1515 348 V368 H1205 V348 Q1205 340 1213 340Z" fill="#2F6496"/>
+  <text x="1360" y="360" text-anchor="middle" class="title">app_grants</text>
+  <path class="rule" d="M1347 368 V524"/>
+  <path class="rule" d="M1463 368 V524"/>
+  <text x="1217" y="386" text-anchor="start" class="heading">Column name</text>
+  <text x="1359" y="386" text-anchor="start" class="heading">Data type</text>
+  <text x="1475" y="386" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M1205 394 H1515"/>
+  <text x="1217" y="412" text-anchor="start" class="">grant_id</text>
+  <text x="1359" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="1475" y="412" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M1205 420 H1515"/>
+  <text x="1217" y="438" text-anchor="start" class="">user_id</text>
+  <text x="1359" y="438" text-anchor="start" class="">INTEGER</text>
+  <text x="1475" y="438" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M1205 446 H1515"/>
+  <text x="1217" y="464" text-anchor="start" class="">app_key</text>
+  <text x="1359" y="464" text-anchor="start" class="">TEXT</text>
+  <path class="rule" d="M1205 472 H1515"/>
+  <text x="1217" y="490" text-anchor="start" class="">revoked_at</text>
+  <text x="1359" y="490" text-anchor="start" class="" style="font-size:13px">TIMESTAMPTZ</text>
+  <path class="rule" d="M1205 498 H1515"/>
+  <text x="1217" y="516" text-anchor="start" class="muted">...</text>
+  <text x="1359" y="516" text-anchor="start" class="muted">...</text>
+  <text x="1475" y="516" text-anchor="start" class="muted">...</text>
+  <rect x="1205" y="690" width="310" height="210" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1213 690 H1507 Q1515 690 1515 698 V718 H1205 V698 Q1205 690 1213 690Z" fill="#2F6496"/>
+  <text x="1360" y="710" text-anchor="middle" class="title">app_tokens</text>
+  <path class="rule" d="M1347 718 V900"/>
+  <path class="rule" d="M1463 718 V900"/>
+  <text x="1217" y="736" text-anchor="start" class="heading">Column name</text>
+  <text x="1359" y="736" text-anchor="start" class="heading">Data type</text>
+  <text x="1475" y="736" text-anchor="start" class="heading">Key</text>
+  <path class="rule" d="M1205 744 H1515"/>
+  <text x="1217" y="762" text-anchor="start" class="">token_id</text>
+  <text x="1359" y="762" text-anchor="start" class="">BIGINT</text>
+  <text x="1475" y="762" text-anchor="start" class="key">PK</text>
+  <path class="rule" d="M1205 770 H1515"/>
+  <text x="1217" y="788" text-anchor="start" class="">grant_id</text>
+  <text x="1359" y="788" text-anchor="start" class="">INTEGER</text>
+  <text x="1475" y="788" text-anchor="start" class="key">FK</text>
+  <path class="rule" d="M1205 796 H1515"/>
+  <text x="1217" y="814" text-anchor="start" class="">token_hash</text>
+  <text x="1359" y="814" text-anchor="start" class="">TEXT</text>
+  <text x="1475" y="814" text-anchor="start" class="key">UK</text>
+  <path class="rule" d="M1205 822 H1515"/>
+  <text x="1217" y="840" text-anchor="start" class="">token_type</text>
+  <text x="1359" y="840" text-anchor="start" class="">TEXT</text>
+  <path class="rule" d="M1205 848 H1515"/>
+  <text x="1217" y="866" text-anchor="start" class="">expires_at</text>
+  <text x="1359" y="866" text-anchor="start" class="" style="font-size:13px">TIMESTAMPTZ</text>
+  <path class="rule" d="M1205 874 H1515"/>
+  <text x="1217" y="892" text-anchor="start" class="muted">...</text>
+  <text x="1359" y="892" text-anchor="start" class="muted">...</text>
+  <text x="1475" y="892" text-anchor="start" class="muted">...</text>
+  <path class="edge" d="M165 1050 V1020 H12 V407 H25"/>
+  <text x="164" y="966" text-anchor="middle" class="edge-label">short_urls.shortlink_id =</text>
+  <text x="164" y="985" text-anchor="middle" class="edge-label">short_codes.shortlink_id</text>
+  <text x="24" y="1009" class="cardinality">0..1</text>
+  <text x="177" y="1039" class="cardinality">0..*</text>
+  <path class="edge" d="M610 24 V12 H1527 V930 H465 V1050 M1365 930 V1050"/>
+  <text x="622" y="31" class="cardinality">1</text>
+  <path class="edge" d="M1365 1208 V1320"/>
+  <text x="1365" y="1256" text-anchor="middle" class="edge-label">bulk_jobs.job_id =</text>
+  <text x="1365" y="1275" text-anchor="middle" class="edge-label">bulk_upload_rows.job_id</text>
+  <text x="1378" y="1226" class="cardinality">1</text>
+  <text x="1378" y="1310" class="cardinality">1..*</text>
+  <rect x="25" y="1050" width="280" height="132" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M33 1050 H297 Q305 1050 305 1058 V1078 H25 V1058 Q25 1050 33 1050Z" fill="#2F6496"/>
+  <text x="165.0" y="1070" text-anchor="middle" class="title">short_codes</text>
+  <path class="rule" d="M161 1078 V1182"/>
+  <path class="rule" d="M259 1078 V1182"/>
+  <text x="37" y="1096" class="heading">Column name</text>
+  <text x="171" y="1096" class="heading">Data type</text>
+  <text x="267" y="1096" class="heading">Key</text>
+  <path class="rule" d="M25 1104 H305"/>
+  <text x="37" y="1122" class="">short_code</text>
+  <text x="171" y="1122" class="">TEXT</text>
+  <text x="267" y="1122" class="key">PK</text>
+  <path class="rule" d="M25 1130 H305"/>
+  <text x="37" y="1148" class="">shortlink_id</text>
+  <text x="171" y="1148" class="">INTEGER</text>
+  <text x="267" y="1148" class="key">FK</text>
+  <path class="rule" d="M25 1156 H305"/>
+  <text x="37" y="1174" class="muted">...</text>
+  <text x="171" y="1174" class="muted">...</text>
+  <text x="267" y="1174" class="muted">...</text>
+  <rect x="1210" y="1320" width="310" height="158" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1218 1320 H1512 Q1520 1320 1520 1328 V1348 H1210 V1328 Q1210 1320 1218 1320Z" fill="#2F6496"/>
+  <text x="1365.0" y="1340" text-anchor="middle" class="title">bulk_upload_rows</text>
+  <path class="rule" d="M1361 1348 V1478"/>
+  <path class="rule" d="M1459 1348 V1478"/>
+  <text x="1222" y="1366" class="heading">Column name</text>
+  <text x="1371" y="1366" class="heading">Data type</text>
+  <text x="1489.5" text-anchor="middle" y="1366" class="heading">Key</text>
+  <path class="rule" d="M1210 1374 H1520"/>
+  <text x="1222" y="1392" class="">job_id</text>
+  <text x="1371" y="1392" class="">UUID</text>
+  <text x="1489.5" text-anchor="middle" y="1392" class="key">PK/FK</text>
+  <path class="rule" d="M1210 1400 H1520"/>
+  <text x="1222" y="1418" class="">row_number</text>
+  <text x="1371" y="1418" class="">INTEGER</text>
+  <text x="1489.5" text-anchor="middle" y="1418" class="key">PK</text>
+  <path class="rule" d="M1210 1426 H1520"/>
+  <text x="1222" y="1444" class="">status</text>
+  <text x="1371" y="1444" class="">TEXT</text>
+  <text x="1489.5" text-anchor="middle" y="1444" class="key"></text>
+  <path class="rule" d="M1210 1452 H1520"/>
+  <text x="1222" y="1470" class="muted">...</text>
+  <text x="1371" y="1470" class="muted">...</text>
+  <text x="1489.5" text-anchor="middle" y="1470" class="muted">...</text>
+  <text x="465" y="978" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="465" y="997" text-anchor="middle" class="edge-label">account_sessions.user_id</text>
+  <text x="477" y="1038" class="cardinality">0..*</text>
+  <rect x="325" y="1050" width="280" height="158" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M333 1050 H597 Q605 1050 605 1058 V1078 H325 V1058 Q325 1050 333 1050Z" fill="#2F6496"/>
+  <text x="465.0" y="1070" text-anchor="middle" class="title">account_sessions</text>
+  <path class="rule" d="M461 1078 V1208"/>
+  <path class="rule" d="M559 1078 V1208"/>
+  <text x="337" y="1096" class="heading">Column name</text>
+  <text x="471" y="1096" class="heading">Data type</text>
+  <text x="567" y="1096" class="heading">Key</text>
+  <path class="rule" d="M325 1104 H605"/>
+  <text x="337" y="1122" class="">session_id</text>
+  <text x="471" y="1122" class="">UUID</text>
+  <text x="567" y="1122" class="key">PK</text>
+  <path class="rule" d="M325 1130 H605"/>
+  <text x="337" y="1148" class="">user_id</text>
+  <text x="471" y="1148" class="">INTEGER</text>
+  <text x="567" y="1148" class="key">FK</text>
+  <path class="rule" d="M325 1156 H605"/>
+  <text x="337" y="1174" class="" style="font-size:13px">idle_expires_at</text>
+  <text x="471" y="1174" class="" style="font-size:13px">TIMESTAMPTZ</text>
+  <text x="567" y="1174" class="key"></text>
+  <path class="rule" d="M325 1182 H605"/>
+  <text x="337" y="1200" class="muted">...</text>
+  <text x="471" y="1200" class="muted">...</text>
+  <text x="567" y="1200" class="muted">...</text>
+  <text x="700" y="1094" class="heading">Storage notes</text>
+  <text x="700" y="1125">Password reset fields are stored in users.</text>
+  <text x="700" y="1156">One-time OAuth authorization codes are stored in Redis.</text>
+  <text x="1365" y="978" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="1365" y="997" text-anchor="middle" class="edge-label">bulk_jobs.user_id</text>
+  <text x="1377" y="1038" class="cardinality">0..*</text>
+  <rect x="1225" y="1050" width="280" height="158" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1233 1050 H1497 Q1505 1050 1505 1058 V1078 H1225 V1058 Q1225 1050 1233 1050Z" fill="#2F6496"/>
+  <text x="1365.0" y="1070" text-anchor="middle" class="title">bulk_jobs</text>
+  <path class="rule" d="M1361 1078 V1208"/>
+  <path class="rule" d="M1459 1078 V1208"/>
+  <text x="1237" y="1096" class="heading">Column name</text>
+  <text x="1371" y="1096" class="heading">Data type</text>
+  <text x="1467" y="1096" class="heading">Key</text>
+  <path class="rule" d="M1225 1104 H1505"/>
+  <text x="1237" y="1122" class="">job_id</text>
+  <text x="1371" y="1122" class="">UUID</text>
+  <text x="1467" y="1122" class="key">PK</text>
+  <path class="rule" d="M1225 1130 H1505"/>
+  <text x="1237" y="1148" class="">user_id</text>
+  <text x="1371" y="1148" class="">INTEGER</text>
+  <text x="1467" y="1148" class="key">FK</text>
+  <path class="rule" d="M1225 1156 H1505"/>
+  <text x="1237" y="1174" class="">status</text>
+  <text x="1371" y="1174" class="">TEXT</text>
+  <text x="1467" y="1174" class="key"></text>
+  <path class="rule" d="M1225 1182 H1505"/>
+  <text x="1237" y="1200" class="muted">...</text>
+  <text x="1371" y="1200" class="muted">...</text>
+  <text x="1467" y="1200" class="muted">...</text>
+</svg>

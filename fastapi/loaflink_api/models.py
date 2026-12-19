@@ -1,0 +1,221 @@
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    text,
+)
+# PostgreSQL types for permission lists, batch data, and identifiers.
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+
+# Shared base registers each mapped table in the same metadata.
+from .database import Base
+
+# PostgreSQL supplies this value when an insert omits the timestamp.
+CURRENT_TIMESTAMP = text("CURRENT_TIMESTAMP")
+
+
+class Users(Base):
+    __tablename__ = "users"
+
+    user_id = Column(Integer, primary_key=True)
+    username = Column(Text, nullable=False, unique=True)
+    email = Column(Text, nullable=True, unique=True)
+    hashed_password = Column(Text)
+    # Store the reset token hash and expiry for the account recovery flow.
+    password_reset_token_hash = Column(Text, unique=True)
+    password_reset_expires_at = Column(DateTime(timezone=True))
+    # External identity, such as Google and its subject ID.
+    auth_provider = Column(Text)
+    auth_provider_id = Column(Text)
+    profile_picture = Column(Text)
+    display_name = Column(Text)
+    pronouns = Column(Text)
+    first_name = Column(Text)
+    last_name = Column(Text)
+    birthday = Column(Date)
+    nationality = Column(Text)
+    bio = Column(Text)
+    phone_number = Column(Text)
+    website = Column(Text)
+    location = Column(Text)
+    is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    is_verified = Column(Boolean, nullable=False, server_default=text("FALSE"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+
+
+class ShortUrls(Base):
+    __tablename__ = "short_urls"
+
+    shortlink_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    original_url = Column(Text, nullable=False)
+    domain = Column(Text)
+    path_style = Column(Text, nullable=False, server_default=text("'automatic'"))
+    custom_path = Column(Text)
+    title = Column(Text)
+    copy_format = Column(Text, nullable=False, server_default=text("'link'"))
+    is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    expires_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+
+
+class ShortCodes(Base):
+    __tablename__ = "short_codes"
+
+    # Keep old public codes reserved after a link changes or is deleted.
+    short_code = Column(Text, primary_key=True)
+    shortlink_id = Column(Integer, ForeignKey("short_urls.shortlink_id", ondelete="SET NULL"))
+    # A null retirement time marks the current code.
+    retired_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+
+
+class QRcodes(Base):
+    __tablename__ = "qrcodes"
+
+    qrcode_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    original_url = Column(Text, nullable=False)
+    tracking_code = Column(Text, nullable=False, unique=True)
+    title = Column(Text)
+    pattern = Column(Text, nullable=False, server_default=text("'square'"))
+    corners = Column(Text, nullable=False, server_default=text("'square'"))
+    color = Column(Text, nullable=False, server_default=text("'#6b321d'"))
+    frame = Column(Text, nullable=False, server_default=text("'none'"))
+    caption = Column(Text, nullable=False, server_default=text("'none'"))
+    qr_code_image = Column(Text)
+    is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    expires_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+
+
+class Barcodes(Base):
+    __tablename__ = "barcodes"
+
+    barcode_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    original_url = Column(Text, nullable=False)
+    tracking_code = Column(Text, nullable=False, unique=True)
+    title = Column(Text)
+    height = Column(Text, nullable=False, server_default=text("'standard'"))
+    color = Column(Text, nullable=False, server_default=text("'#000000'"))
+    frame = Column(Text, nullable=False, server_default=text("'none'"))
+    caption = Column(Text, nullable=False, server_default=text("'none'"))
+    custom_caption = Column(Text)
+    barcode_image = Column(Text)
+    is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
+    expires_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+
+
+class Analytics(Base):
+    __tablename__ = "analytics"
+
+    event_id = Column(BigInteger, primary_key=True)
+    # Each event belongs to one link, QR code, or barcode.
+    shortlink_id = Column(
+        Integer,
+        ForeignKey("short_urls.shortlink_id", name="analytics_shortlink_id_fkey", ondelete="CASCADE"),
+    )
+    qrcode_id = Column(
+        Integer,
+        ForeignKey("qrcodes.qrcode_id", name="analytics_qrcode_id_fkey", ondelete="CASCADE"),
+    )
+    barcode_id = Column(
+        Integer,
+        ForeignKey("barcodes.barcode_id", name="analytics_barcode_id_fkey", ondelete="CASCADE"),
+    )
+    event_type = Column(Text, nullable=False)
+    event_date = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    referrer = Column(Text)
+    browser = Column(Text)
+    device_type = Column(Text)
+
+
+class AppGrants(Base):
+    __tablename__ = "app_grants"
+
+    grant_id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.user_id", name="app_grants_user_fkey", ondelete="CASCADE"),
+        nullable=False,
+    )
+    app_key = Column(Text, nullable=False)
+    scopes = Column(ARRAY(Text), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    revoked_at = Column(DateTime(timezone=True))
+
+
+class AppTokens(Base):
+    __tablename__ = "app_tokens"
+
+    token_id = Column(BigInteger, primary_key=True)
+    grant_id = Column(
+        Integer,
+        ForeignKey("app_grants.grant_id", name="app_tokens_grant_fkey", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # Persist the token digest for lookup without storing the issued credential.
+    token_hash = Column(Text, nullable=False, unique=True)
+    token_type = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True))
+
+
+class AccountSessions(Base):
+    __tablename__ = "account_sessions"
+
+    session_id = Column(UUID(as_uuid=True), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
+    refresh_token_hash = Column(Text, nullable=False, unique=True)
+    # Inactivity deadline, tracked separately from the absolute session expiry.
+    idle_expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class BulkJobs(Base):
+    __tablename__ = "bulk_jobs"
+
+    job_id = Column(UUID(as_uuid=True), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
+    idempotency_key = Column(Text, nullable=False)
+    request_hash = Column(Text, nullable=False)
+    output_type = Column(Text, nullable=False)
+    # Shared settings fill blanks in individual upload rows.
+    batch_defaults = Column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    status = Column(Text, nullable=False, server_default=text("'queued'"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+    completed_at = Column(DateTime(timezone=True))
+
+
+class BulkUploadRows(Base):
+    __tablename__ = "bulk_upload_rows"
+
+    # Row numbers restart for each job, so both columns form the primary key.
+    job_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bulk_jobs.job_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    row_number = Column(Integer, primary_key=True)
+    # Original URL and any settings provided for this row.
+    row_input = Column(JSONB, nullable=False)
+    status = Column(Text, nullable=False, server_default=text("'queued'"))
+    # Interpret the result ID using the parent job's output type.
+    output_item_id = Column(Integer)
+    output_url = Column(Text)
+    error = Column(JSONB)

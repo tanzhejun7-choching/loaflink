@@ -1,0 +1,611 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2430 2053" role="img" aria-labelledby="title description">
+  <title id="title">LoafLink full entity relationship diagram</title>
+  <desc id="description">All columns across the eleven PostgreSQL tables, with foreign key relationships.</desc>
+  <style>
+    text { fill: #182E40; font: 14px ui-monospace, Menlo, Consolas, monospace }
+    .name { fill: white; font: bold 19px system-ui, sans-serif }
+    .heading, .key { font-weight: bold }
+    .page-title { font: bold 27px system-ui, sans-serif }
+    .note { fill: #415D74 }
+    .edge { fill: none; stroke: #668DB0; stroke-width: 2; stroke-linejoin: round }
+    .edge-label { paint-order: stroke; stroke: #F4F8FB; stroke-width: 6; stroke-linejoin: round }
+    .rule { stroke: #D8E5EF }
+  </style>
+  <rect width="2430" height="2053" fill="#F4F8FB"/>
+  <text x="40" y="51" class="page-title">LoafLink · Full ER Diagram</text>
+  <text x="40" y="79" class="note">PK = primary key · FK = foreign key · UK = unique key · * = composite or partial key</text>
+  <text x="40" y="103" class="note">OAuth authorization codes are stored in Redis. Each click or scan is recorded as one analytics event.</text>
+  <path class="edge" d="M1200 775 V935 M215 935 H2215"/>
+  <path class="edge" d="M215 935 V1035"/>
+  <text x="215" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="215" y="999" class="edge-label" text-anchor="middle">short_urls.user_id</text>
+  <path class="edge" d="M615 935 V1035"/>
+  <text x="615" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="615" y="999" class="edge-label" text-anchor="middle">qrcodes.user_id</text>
+  <path class="edge" d="M1015 935 V1035"/>
+  <text x="1015" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="1015" y="999" class="edge-label" text-anchor="middle">barcodes.user_id</text>
+  <path class="edge" d="M1415 935 V1035"/>
+  <text x="1415" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="1415" y="999" class="edge-label" text-anchor="middle">account_sessions.user_id</text>
+  <path class="edge" d="M1815 935 V1035"/>
+  <text x="1815" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="1815" y="999" class="edge-label" text-anchor="middle">app_grants.user_id</text>
+  <path class="edge" d="M2215 935 V1035"/>
+  <text x="2215" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="2215" y="999" class="edge-label" text-anchor="middle">bulk_jobs.user_id</text>
+  <path class="edge" d="M215 1403 V1668"/>
+  <text x="215" y="1593" class="edge-label" text-anchor="middle">short_urls.shortlink_id =</text>
+  <text x="215" y="1611" class="edge-label" text-anchor="middle">short_codes.shortlink_id</text>
+  <path class="edge" d="M1815 1253 V1668"/>
+  <text x="1815" y="1593" class="edge-label" text-anchor="middle">app_grants.grant_id =</text>
+  <text x="1815" y="1611" class="edge-label" text-anchor="middle">app_tokens.grant_id</text>
+  <path class="edge" d="M2215 1328 V1668"/>
+  <text x="2215" y="1593" class="edge-label" text-anchor="middle">bulk_jobs.job_id =</text>
+  <text x="2215" y="1611" class="edge-label" text-anchor="middle">bulk_upload_rows.job_id</text>
+  <path class="edge" d="M325 1403 V1565 H475 V1668"/>
+  <text x="493" y="1590" class="edge-label" text-anchor="middle">short_urls.shortlink_id =</text>
+  <text x="493" y="1608" class="edge-label" text-anchor="middle">analytics.shortlink_id</text>
+  <path class="edge" d="M615 1478 V1668"/>
+  <text x="615" y="1625" class="edge-label" text-anchor="middle">qrcodes.qrcode_id =</text>
+  <text x="615" y="1643" class="edge-label" text-anchor="middle">analytics.qrcode_id</text>
+  <path class="edge" d="M1015 1478 V1668"/>
+  <text x="1015" y="1625" class="edge-label" text-anchor="middle">barcodes.barcode_id =</text>
+  <text x="1015" y="1643" class="edge-label" text-anchor="middle">analytics.barcode_id</text>
+  <g id="users" role="group" aria-label="users">
+  <rect x="1000" y="132" width="400" height="643" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1008 132 H1392 Q1400 132 1400 140 V170 H1000 V140 Q1000 132 1008 132Z" fill="#2F6496"/>
+  <text x="1200" y="157" class="name" text-anchor="middle">users</text>
+  <path class="rule" d="M1222 170 V775 M1328 170 V775"/>
+  <text x="1012" y="190" class="heading">Column name</text>
+  <text x="1232" y="190" class="heading">Data type</text>
+  <text x="1364" y="190" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M1000 200 H1400"/>
+  <text x="1012" y="217" class=""><title>PRIMARY KEY</title>user_id</text>
+  <text x="1232" y="217" class="">SERIAL</text>
+  <text x="1364" y="217" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M1000 225 H1400"/>
+  <text x="1012" y="242" class=""><title>NOT NULL UNIQUE</title>username</text>
+  <text x="1232" y="242" class="">TEXT</text>
+  <text x="1364" y="242" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M1000 250 H1400"/>
+  <text x="1012" y="267" class=""><title>UNIQUE, nullable</title>email</text>
+  <text x="1232" y="267" class="">TEXT</text>
+  <text x="1364" y="267" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M1000 275 H1400"/>
+  <text x="1012" y="292" class="">hashed_password</text>
+  <text x="1232" y="292" class="">TEXT</text>
+  <text x="1364" y="292" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 300 H1400"/>
+  <text x="1012" y="317" class=""><title>Nullable, UNIQUE, 64 lowercase hex characters</title>password_reset_token_hash</text>
+  <text x="1232" y="317" class="">TEXT</text>
+  <text x="1364" y="317" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M1000 325 H1400"/>
+  <text x="1012" y="342" class=""><title>Nullable, paired with the reset token hash</title>password_reset_expires_at</text>
+  <text x="1232" y="342" class="">TIMESTAMPTZ</text>
+  <text x="1364" y="342" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 350 H1400"/>
+  <text x="1012" y="367" class=""><title>Paired with `auth_provider_id`</title>auth_provider</text>
+  <text x="1232" y="367" class="">TEXT</text>
+  <text x="1364" y="367" class="key" text-anchor="middle">UK*</text>
+  <path class="rule" d="M1000 375 H1400"/>
+  <text x="1012" y="392" class=""><title>Unique with `auth_provider`</title>auth_provider_id</text>
+  <text x="1232" y="392" class="">TEXT</text>
+  <text x="1364" y="392" class="key" text-anchor="middle">UK*</text>
+  <path class="rule" d="M1000 400 H1400"/>
+  <text x="1012" y="417" class="">profile_picture</text>
+  <text x="1232" y="417" class="">TEXT</text>
+  <text x="1364" y="417" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 425 H1400"/>
+  <text x="1012" y="442" class=""><title>Max 80 characters</title>display_name</text>
+  <text x="1232" y="442" class="">TEXT</text>
+  <text x="1364" y="442" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 450 H1400"/>
+  <text x="1012" y="467" class=""><title>Max 40 characters</title>pronouns</text>
+  <text x="1232" y="467" class="">TEXT</text>
+  <text x="1364" y="467" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 475 H1400"/>
+  <text x="1012" y="492" class=""><title>Max 50 characters</title>first_name</text>
+  <text x="1232" y="492" class="">TEXT</text>
+  <text x="1364" y="492" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 500 H1400"/>
+  <text x="1012" y="517" class=""><title>Max 50 characters</title>last_name</text>
+  <text x="1232" y="517" class="">TEXT</text>
+  <text x="1364" y="517" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 525 H1400"/>
+  <text x="1012" y="542" class="">birthday</text>
+  <text x="1232" y="542" class="">DATE</text>
+  <text x="1364" y="542" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 550 H1400"/>
+  <text x="1012" y="567" class=""><title>Max 80 characters</title>nationality</text>
+  <text x="1232" y="567" class="">TEXT</text>
+  <text x="1364" y="567" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 575 H1400"/>
+  <text x="1012" y="592" class=""><title>Max 500 characters</title>bio</text>
+  <text x="1232" y="592" class="">TEXT</text>
+  <text x="1364" y="592" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 600 H1400"/>
+  <text x="1012" y="617" class=""><title>Max 15 characters</title>phone_number</text>
+  <text x="1232" y="617" class="">TEXT</text>
+  <text x="1364" y="617" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 625 H1400"/>
+  <text x="1012" y="642" class=""><title>Max 255 characters</title>website</text>
+  <text x="1232" y="642" class="">TEXT</text>
+  <text x="1364" y="642" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 650 H1400"/>
+  <text x="1012" y="667" class=""><title>Max 120 characters</title>location</text>
+  <text x="1232" y="667" class="">TEXT</text>
+  <text x="1364" y="667" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 675 H1400"/>
+  <text x="1012" y="692" class=""><title>NOT NULL DEFAULT TRUE</title>is_active</text>
+  <text x="1232" y="692" class="">BOOLEAN</text>
+  <text x="1364" y="692" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 700 H1400"/>
+  <text x="1012" y="717" class=""><title>NOT NULL DEFAULT FALSE</title>is_verified</text>
+  <text x="1232" y="717" class="">BOOLEAN</text>
+  <text x="1364" y="717" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 725 H1400"/>
+  <text x="1012" y="742" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="1232" y="742" class="">TIMESTAMPTZ</text>
+  <text x="1364" y="742" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1000 750 H1400"/>
+  <text x="1012" y="767" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
+  <text x="1232" y="767" class="">TIMESTAMPTZ</text>
+  <text x="1364" y="767" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="short_urls" role="group" aria-label="short_urls">
+  <rect x="40" y="1035" width="350" height="368" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M48 1035 H382 Q390 1035 390 1043 V1073 H40 V1043 Q40 1035 48 1035Z" fill="#2F6496"/>
+  <text x="215" y="1060" class="name" text-anchor="middle">short_urls</text>
+  <path class="rule" d="M212 1073 V1403 M318 1073 V1403"/>
+  <text x="52" y="1093" class="heading">Column name</text>
+  <text x="222" y="1093" class="heading">Data type</text>
+  <text x="354" y="1093" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M40 1103 H390"/>
+  <text x="52" y="1120" class=""><title>PRIMARY KEY</title>shortlink_id</text>
+  <text x="222" y="1120" class="">SERIAL</text>
+  <text x="354" y="1120" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M40 1128 H390"/>
+  <text x="52" y="1145" class=""><title>NOT NULL REFERENCES users(user_id)</title>user_id</text>
+  <text x="222" y="1145" class="">INTEGER</text>
+  <text x="354" y="1145" class="key" text-anchor="middle">FK / UK*</text>
+  <path class="rule" d="M40 1153 H390"/>
+  <text x="52" y="1170" class=""><title>NOT NULL</title>original_url</text>
+  <text x="222" y="1170" class="">TEXT</text>
+  <text x="354" y="1170" class="key" text-anchor="middle">UK*</text>
+  <path class="rule" d="M40 1178 H390"/>
+  <text x="52" y="1195" class=""><title>Max 253 characters</title>domain</text>
+  <text x="222" y="1195" class="">TEXT</text>
+  <text x="354" y="1195" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1203 H390"/>
+  <text x="52" y="1220" class=""><title>NOT NULL DEFAULT &#x27;automatic&#x27;, Max 20 characters</title>path_style</text>
+  <text x="222" y="1220" class="">TEXT</text>
+  <text x="354" y="1220" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1228 H390"/>
+  <text x="52" y="1245" class=""><title>Required for custom mode, Max 64 characters</title>custom_path</text>
+  <text x="222" y="1245" class="">TEXT</text>
+  <text x="354" y="1245" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1253 H390"/>
+  <text x="52" y="1270" class=""><title>Max 80 characters</title>title</text>
+  <text x="222" y="1270" class="">TEXT</text>
+  <text x="354" y="1270" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1278 H390"/>
+  <text x="52" y="1295" class=""><title>NOT NULL DEFAULT &#x27;link&#x27;, Max 20 characters</title>copy_format</text>
+  <text x="222" y="1295" class="">TEXT</text>
+  <text x="354" y="1295" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1303 H390"/>
+  <text x="52" y="1320" class=""><title>NOT NULL DEFAULT TRUE</title>is_active</text>
+  <text x="222" y="1320" class="">BOOLEAN</text>
+  <text x="354" y="1320" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1328 H390"/>
+  <text x="52" y="1345" class="">expires_at</text>
+  <text x="222" y="1345" class="">TIMESTAMPTZ</text>
+  <text x="354" y="1345" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1353 H390"/>
+  <text x="52" y="1370" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="222" y="1370" class="">TIMESTAMPTZ</text>
+  <text x="354" y="1370" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1378 H390"/>
+  <text x="52" y="1395" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
+  <text x="222" y="1395" class="">TIMESTAMPTZ</text>
+  <text x="354" y="1395" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="short_codes" role="group" aria-label="short_codes">
+  <rect x="40" y="1668" width="350" height="168" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M48 1668 H382 Q390 1668 390 1676 V1706 H40 V1676 Q40 1668 48 1668Z" fill="#2F6496"/>
+  <text x="215" y="1693" class="name" text-anchor="middle">short_codes</text>
+  <path class="rule" d="M212 1706 V1836 M318 1706 V1836"/>
+  <text x="52" y="1726" class="heading">Column name</text>
+  <text x="222" y="1726" class="heading">Data type</text>
+  <text x="354" y="1726" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M40 1736 H390"/>
+  <text x="52" y="1753" class=""><title>PRIMARY KEY, 1–64 characters</title>short_code</text>
+  <text x="222" y="1753" class="">TEXT</text>
+  <text x="354" y="1753" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M40 1761 H390"/>
+  <text x="52" y="1778" class=""><title>REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes</title>shortlink_id</text>
+  <text x="222" y="1778" class="">INTEGER</text>
+  <text x="354" y="1778" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M40 1786 H390"/>
+  <text x="52" y="1803" class=""><title>Nullable</title>retired_at</text>
+  <text x="222" y="1803" class="">TIMESTAMPTZ</text>
+  <text x="354" y="1803" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1811 H390"/>
+  <text x="52" y="1828" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="222" y="1828" class="">TIMESTAMPTZ</text>
+  <text x="354" y="1828" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="qrcodes" role="group" aria-label="qrcodes">
+  <rect x="440" y="1035" width="350" height="443" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M448 1035 H782 Q790 1035 790 1043 V1073 H440 V1043 Q440 1035 448 1035Z" fill="#2F6496"/>
+  <text x="615" y="1060" class="name" text-anchor="middle">qrcodes</text>
+  <path class="rule" d="M612 1073 V1478 M718 1073 V1478"/>
+  <text x="452" y="1093" class="heading">Column name</text>
+  <text x="622" y="1093" class="heading">Data type</text>
+  <text x="754" y="1093" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M440 1103 H790"/>
+  <text x="452" y="1120" class=""><title>PRIMARY KEY</title>qrcode_id</text>
+  <text x="622" y="1120" class="">SERIAL</text>
+  <text x="754" y="1120" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M440 1128 H790"/>
+  <text x="452" y="1145" class=""><title>NOT NULL REFERENCES users(user_id)</title>user_id</text>
+  <text x="622" y="1145" class="">INTEGER</text>
+  <text x="754" y="1145" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M440 1153 H790"/>
+  <text x="452" y="1170" class=""><title>NOT NULL</title>original_url</text>
+  <text x="622" y="1170" class="">TEXT</text>
+  <text x="754" y="1170" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1178 H790"/>
+  <text x="452" y="1195" class=""><title>NOT NULL UNIQUE, Max 64 characters</title>tracking_code</text>
+  <text x="622" y="1195" class="">TEXT</text>
+  <text x="754" y="1195" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M440 1203 H790"/>
+  <text x="452" y="1220" class=""><title>Max 80 characters</title>title</text>
+  <text x="622" y="1220" class="">TEXT</text>
+  <text x="754" y="1220" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1228 H790"/>
+  <text x="452" y="1245" class=""><title>NOT NULL DEFAULT &#x27;square&#x27;, Max 20 characters</title>pattern</text>
+  <text x="622" y="1245" class="">TEXT</text>
+  <text x="754" y="1245" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1253 H790"/>
+  <text x="452" y="1270" class=""><title>NOT NULL DEFAULT &#x27;square&#x27;, Max 20 characters</title>corners</text>
+  <text x="622" y="1270" class="">TEXT</text>
+  <text x="754" y="1270" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1278 H790"/>
+  <text x="452" y="1295" class=""><title>NOT NULL DEFAULT &#x27;#6b321d&#x27;, Max 7 characters</title>color</text>
+  <text x="622" y="1295" class="">TEXT</text>
+  <text x="754" y="1295" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1303 H790"/>
+  <text x="452" y="1320" class=""><title>NOT NULL DEFAULT &#x27;none&#x27;, Max 20 characters</title>frame</text>
+  <text x="622" y="1320" class="">TEXT</text>
+  <text x="754" y="1320" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1328 H790"/>
+  <text x="452" y="1345" class=""><title>NOT NULL DEFAULT &#x27;none&#x27;, Max 20 characters</title>caption</text>
+  <text x="622" y="1345" class="">TEXT</text>
+  <text x="754" y="1345" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1353 H790"/>
+  <text x="452" y="1370" class="">qr_code_image</text>
+  <text x="622" y="1370" class="">TEXT</text>
+  <text x="754" y="1370" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1378 H790"/>
+  <text x="452" y="1395" class=""><title>NOT NULL DEFAULT TRUE</title>is_active</text>
+  <text x="622" y="1395" class="">BOOLEAN</text>
+  <text x="754" y="1395" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1403 H790"/>
+  <text x="452" y="1420" class="">expires_at</text>
+  <text x="622" y="1420" class="">TIMESTAMPTZ</text>
+  <text x="754" y="1420" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1428 H790"/>
+  <text x="452" y="1445" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="622" y="1445" class="">TIMESTAMPTZ</text>
+  <text x="754" y="1445" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1453 H790"/>
+  <text x="452" y="1470" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
+  <text x="622" y="1470" class="">TIMESTAMPTZ</text>
+  <text x="754" y="1470" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="barcodes" role="group" aria-label="barcodes">
+  <rect x="840" y="1035" width="350" height="443" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M848 1035 H1182 Q1190 1035 1190 1043 V1073 H840 V1043 Q840 1035 848 1035Z" fill="#2F6496"/>
+  <text x="1015" y="1060" class="name" text-anchor="middle">barcodes</text>
+  <path class="rule" d="M1012 1073 V1478 M1118 1073 V1478"/>
+  <text x="852" y="1093" class="heading">Column name</text>
+  <text x="1022" y="1093" class="heading">Data type</text>
+  <text x="1154" y="1093" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M840 1103 H1190"/>
+  <text x="852" y="1120" class=""><title>PRIMARY KEY</title>barcode_id</text>
+  <text x="1022" y="1120" class="">SERIAL</text>
+  <text x="1154" y="1120" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M840 1128 H1190"/>
+  <text x="852" y="1145" class=""><title>NOT NULL REFERENCES users(user_id)</title>user_id</text>
+  <text x="1022" y="1145" class="">INTEGER</text>
+  <text x="1154" y="1145" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M840 1153 H1190"/>
+  <text x="852" y="1170" class=""><title>NOT NULL</title>original_url</text>
+  <text x="1022" y="1170" class="">TEXT</text>
+  <text x="1154" y="1170" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1178 H1190"/>
+  <text x="852" y="1195" class=""><title>NOT NULL UNIQUE, Max 64 characters</title>tracking_code</text>
+  <text x="1022" y="1195" class="">TEXT</text>
+  <text x="1154" y="1195" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M840 1203 H1190"/>
+  <text x="852" y="1220" class=""><title>Max 80 characters</title>title</text>
+  <text x="1022" y="1220" class="">TEXT</text>
+  <text x="1154" y="1220" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1228 H1190"/>
+  <text x="852" y="1245" class=""><title>NOT NULL DEFAULT &#x27;standard&#x27;, Max 20 characters</title>height</text>
+  <text x="1022" y="1245" class="">TEXT</text>
+  <text x="1154" y="1245" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1253 H1190"/>
+  <text x="852" y="1270" class=""><title>NOT NULL DEFAULT &#x27;#000000&#x27;, Max 7 characters</title>color</text>
+  <text x="1022" y="1270" class="">TEXT</text>
+  <text x="1154" y="1270" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1278 H1190"/>
+  <text x="852" y="1295" class=""><title>NOT NULL DEFAULT &#x27;none&#x27;, Max 20 characters</title>frame</text>
+  <text x="1022" y="1295" class="">TEXT</text>
+  <text x="1154" y="1295" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1303 H1190"/>
+  <text x="852" y="1320" class=""><title>NOT NULL DEFAULT &#x27;none&#x27;, Max 20 characters</title>caption</text>
+  <text x="1022" y="1320" class="">TEXT</text>
+  <text x="1154" y="1320" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1328 H1190"/>
+  <text x="852" y="1345" class=""><title>Max 20 characters</title>custom_caption</text>
+  <text x="1022" y="1345" class="">TEXT</text>
+  <text x="1154" y="1345" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1353 H1190"/>
+  <text x="852" y="1370" class="">barcode_image</text>
+  <text x="1022" y="1370" class="">TEXT</text>
+  <text x="1154" y="1370" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1378 H1190"/>
+  <text x="852" y="1395" class=""><title>NOT NULL DEFAULT TRUE</title>is_active</text>
+  <text x="1022" y="1395" class="">BOOLEAN</text>
+  <text x="1154" y="1395" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1403 H1190"/>
+  <text x="852" y="1420" class="">expires_at</text>
+  <text x="1022" y="1420" class="">TIMESTAMPTZ</text>
+  <text x="1154" y="1420" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1428 H1190"/>
+  <text x="852" y="1445" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="1022" y="1445" class="">TIMESTAMPTZ</text>
+  <text x="1154" y="1445" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1453 H1190"/>
+  <text x="852" y="1470" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
+  <text x="1022" y="1470" class="">TIMESTAMPTZ</text>
+  <text x="1154" y="1470" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="analytics" role="group" aria-label="analytics">
+  <rect x="445" y="1668" width="745" height="293" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M453 1668 H1182 Q1190 1668 1190 1676 V1706 H445 V1676 Q445 1668 453 1668Z" fill="#2F6496"/>
+  <text x="817" y="1693" class="name" text-anchor="middle">analytics</text>
+  <path class="rule" d="M1012 1706 V1961 M1118 1706 V1961"/>
+  <text x="457" y="1726" class="heading">Column name</text>
+  <text x="1022" y="1726" class="heading">Data type</text>
+  <text x="1154" y="1726" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M445 1736 H1190"/>
+  <text x="457" y="1753" class=""><title>PRIMARY KEY</title>event_id</text>
+  <text x="1022" y="1753" class="">BIGSERIAL</text>
+  <text x="1154" y="1753" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M445 1761 H1190"/>
+  <text x="457" y="1778" class=""><title>REFERENCES short_urls(shortlink_id) ON DELETE CASCADE</title>shortlink_id</text>
+  <text x="1022" y="1778" class="">INTEGER</text>
+  <text x="1154" y="1778" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M445 1786 H1190"/>
+  <text x="457" y="1803" class=""><title>REFERENCES qrcodes(qrcode_id) ON DELETE CASCADE</title>qrcode_id</text>
+  <text x="1022" y="1803" class="">INTEGER</text>
+  <text x="1154" y="1803" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M445 1811 H1190"/>
+  <text x="457" y="1828" class=""><title>REFERENCES barcodes(barcode_id) ON DELETE CASCADE</title>barcode_id</text>
+  <text x="1022" y="1828" class="">INTEGER</text>
+  <text x="1154" y="1828" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M445 1836 H1190"/>
+  <text x="457" y="1853" class=""><title>NOT NULL, Must match the linked resource</title>event_type</text>
+  <text x="1022" y="1853" class="">TEXT</text>
+  <text x="1154" y="1853" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M445 1861 H1190"/>
+  <text x="457" y="1878" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>event_date</text>
+  <text x="1022" y="1878" class="">TIMESTAMPTZ</text>
+  <text x="1154" y="1878" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M445 1886 H1190"/>
+  <text x="457" y="1903" class="">referrer</text>
+  <text x="1022" y="1903" class="">TEXT</text>
+  <text x="1154" y="1903" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M445 1911 H1190"/>
+  <text x="457" y="1928" class="">browser</text>
+  <text x="1022" y="1928" class="">TEXT</text>
+  <text x="1154" y="1928" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M445 1936 H1190"/>
+  <text x="457" y="1953" class=""><title>`desktop`, `mobile`, `tablet`, `other`, or `NULL`</title>device_type</text>
+  <text x="1022" y="1953" class="">TEXT</text>
+  <text x="1154" y="1953" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="app_grants" role="group" aria-label="app_grants">
+  <rect x="1640" y="1035" width="350" height="218" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1648 1035 H1982 Q1990 1035 1990 1043 V1073 H1640 V1043 Q1640 1035 1648 1035Z" fill="#2F6496"/>
+  <text x="1815" y="1060" class="name" text-anchor="middle">app_grants</text>
+  <path class="rule" d="M1812 1073 V1253 M1918 1073 V1253"/>
+  <text x="1652" y="1093" class="heading">Column name</text>
+  <text x="1822" y="1093" class="heading">Data type</text>
+  <text x="1954" y="1093" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M1640 1103 H1990"/>
+  <text x="1652" y="1120" class=""><title>PRIMARY KEY</title>grant_id</text>
+  <text x="1822" y="1120" class="">SERIAL</text>
+  <text x="1954" y="1120" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M1640 1128 H1990"/>
+  <text x="1652" y="1145" class=""><title>NOT NULL REFERENCES users(user_id) ON DELETE CASCADE</title>user_id</text>
+  <text x="1822" y="1145" class="">INTEGER</text>
+  <text x="1954" y="1145" class="key" text-anchor="middle">FK / UK*</text>
+  <path class="rule" d="M1640 1153 H1990"/>
+  <text x="1652" y="1170" class=""><title>NOT NULL, Allowed app</title>app_key</text>
+  <text x="1822" y="1170" class="">TEXT</text>
+  <text x="1954" y="1170" class="key" text-anchor="middle">UK*</text>
+  <path class="rule" d="M1640 1178 H1990"/>
+  <text x="1652" y="1195" class=""><title>NOT NULL, At least one approved scope</title>scopes</text>
+  <text x="1822" y="1195" class="">TEXT[]</text>
+  <text x="1954" y="1195" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1640 1203 H1990"/>
+  <text x="1652" y="1220" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="1822" y="1220" class="">TIMESTAMPTZ</text>
+  <text x="1954" y="1220" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1640 1228 H1990"/>
+  <text x="1652" y="1245" class=""><title>At or after creation when set</title>revoked_at</text>
+  <text x="1822" y="1245" class="">TIMESTAMPTZ</text>
+  <text x="1954" y="1245" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="app_tokens" role="group" aria-label="app_tokens">
+  <rect x="1640" y="1668" width="350" height="243" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1648 1668 H1982 Q1990 1668 1990 1676 V1706 H1640 V1676 Q1640 1668 1648 1668Z" fill="#2F6496"/>
+  <text x="1815" y="1693" class="name" text-anchor="middle">app_tokens</text>
+  <path class="rule" d="M1812 1706 V1911 M1918 1706 V1911"/>
+  <text x="1652" y="1726" class="heading">Column name</text>
+  <text x="1822" y="1726" class="heading">Data type</text>
+  <text x="1954" y="1726" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M1640 1736 H1990"/>
+  <text x="1652" y="1753" class=""><title>PRIMARY KEY</title>token_id</text>
+  <text x="1822" y="1753" class="">BIGSERIAL</text>
+  <text x="1954" y="1753" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M1640 1761 H1990"/>
+  <text x="1652" y="1778" class=""><title>NOT NULL REFERENCES app_grants(grant_id) ON DELETE CASCADE</title>grant_id</text>
+  <text x="1822" y="1778" class="">INTEGER</text>
+  <text x="1954" y="1778" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M1640 1786 H1990"/>
+  <text x="1652" y="1803" class=""><title>NOT NULL UNIQUE, 64 lowercase hex characters</title>token_hash</text>
+  <text x="1822" y="1803" class="">TEXT</text>
+  <text x="1954" y="1803" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M1640 1811 H1990"/>
+  <text x="1652" y="1828" class=""><title>NOT NULL, `access` or `refresh`</title>token_type</text>
+  <text x="1822" y="1828" class="">TEXT</text>
+  <text x="1954" y="1828" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1640 1836 H1990"/>
+  <text x="1652" y="1853" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="1822" y="1853" class="">TIMESTAMPTZ</text>
+  <text x="1954" y="1853" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1640 1861 H1990"/>
+  <text x="1652" y="1878" class=""><title>NOT NULL, After creation</title>expires_at</text>
+  <text x="1822" y="1878" class="">TIMESTAMPTZ</text>
+  <text x="1954" y="1878" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1640 1886 H1990"/>
+  <text x="1652" y="1903" class=""><title>At or after creation when set</title>revoked_at</text>
+  <text x="1822" y="1903" class="">TIMESTAMPTZ</text>
+  <text x="1954" y="1903" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="account_sessions" role="group" aria-label="account_sessions">
+  <rect x="1240" y="1035" width="350" height="243" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M1248 1035 H1582 Q1590 1035 1590 1043 V1073 H1240 V1043 Q1240 1035 1248 1035Z" fill="#2F6496"/>
+  <text x="1415" y="1060" class="name" text-anchor="middle">account_sessions</text>
+  <path class="rule" d="M1412 1073 V1278 M1518 1073 V1278"/>
+  <text x="1252" y="1093" class="heading">Column name</text>
+  <text x="1422" y="1093" class="heading">Data type</text>
+  <text x="1554" y="1093" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M1240 1103 H1590"/>
+  <text x="1252" y="1120" class=""><title>PRIMARY KEY</title>session_id</text>
+  <text x="1422" y="1120" class="">UUID</text>
+  <text x="1554" y="1120" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M1240 1128 H1590"/>
+  <text x="1252" y="1145" class=""><title>NOT NULL REFERENCES users(user_id) ON DELETE CASCADE</title>user_id</text>
+  <text x="1422" y="1145" class="">INTEGER</text>
+  <text x="1554" y="1145" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M1240 1153 H1590"/>
+  <text x="1252" y="1170" class=""><title>NOT NULL UNIQUE, 64 lowercase hex characters</title>refresh_token_hash</text>
+  <text x="1422" y="1170" class="">TEXT</text>
+  <text x="1554" y="1170" class="key" text-anchor="middle">UK</text>
+  <path class="rule" d="M1240 1178 H1590"/>
+  <text x="1252" y="1195" class=""><title>NOT NULL</title>idle_expires_at</text>
+  <text x="1422" y="1195" class="">TIMESTAMPTZ</text>
+  <text x="1554" y="1195" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1240 1203 H1590"/>
+  <text x="1252" y="1220" class=""><title>Nullable</title>revoked_at</text>
+  <text x="1422" y="1220" class="">TIMESTAMPTZ</text>
+  <text x="1554" y="1220" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1240 1228 H1590"/>
+  <text x="1252" y="1245" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="1422" y="1245" class="">TIMESTAMPTZ</text>
+  <text x="1554" y="1245" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M1240 1253 H1590"/>
+  <text x="1252" y="1270" class=""><title>NOT NULL, after issuance</title>expires_at</text>
+  <text x="1422" y="1270" class="">TIMESTAMPTZ</text>
+  <text x="1554" y="1270" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="bulk_jobs" role="group" aria-label="bulk_jobs">
+  <rect x="2040" y="1035" width="350" height="293" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M2048 1035 H2382 Q2390 1035 2390 1043 V1073 H2040 V1043 Q2040 1035 2048 1035Z" fill="#2F6496"/>
+  <text x="2215" y="1060" class="name" text-anchor="middle">bulk_jobs</text>
+  <path class="rule" d="M2212 1073 V1328 M2318 1073 V1328"/>
+  <text x="2052" y="1093" class="heading">Column name</text>
+  <text x="2222" y="1093" class="heading">Data type</text>
+  <text x="2354" y="1093" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M2040 1103 H2390"/>
+  <text x="2052" y="1120" class=""><title>PRIMARY KEY</title>job_id</text>
+  <text x="2222" y="1120" class="">UUID</text>
+  <text x="2354" y="1120" class="key" text-anchor="middle">PK</text>
+  <path class="rule" d="M2040 1128 H2390"/>
+  <text x="2052" y="1145" class=""><title>NOT NULL REFERENCES users(user_id) ON DELETE CASCADE</title>user_id</text>
+  <text x="2222" y="1145" class="">INTEGER</text>
+  <text x="2354" y="1145" class="key" text-anchor="middle">FK / UK*</text>
+  <path class="rule" d="M2040 1153 H2390"/>
+  <text x="2052" y="1170" class=""><title>NOT NULL, UNIQUE with user_id</title>idempotency_key</text>
+  <text x="2222" y="1170" class="">TEXT</text>
+  <text x="2354" y="1170" class="key" text-anchor="middle">UK*</text>
+  <path class="rule" d="M2040 1178 H2390"/>
+  <text x="2052" y="1195" class=""><title>NOT NULL, 64 lowercase hex characters</title>request_hash</text>
+  <text x="2222" y="1195" class="">TEXT</text>
+  <text x="2354" y="1195" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1203 H2390"/>
+  <text x="2052" y="1220" class=""><title>NOT NULL</title>output_type</text>
+  <text x="2222" y="1220" class="">TEXT</text>
+  <text x="2354" y="1220" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1228 H2390"/>
+  <text x="2052" y="1245" class=""><title>NOT NULL DEFAULT empty object</title>batch_defaults</text>
+  <text x="2222" y="1245" class="">JSONB</text>
+  <text x="2354" y="1245" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1253 H2390"/>
+  <text x="2052" y="1270" class=""><title>NOT NULL DEFAULT queued</title>status</text>
+  <text x="2222" y="1270" class="">TEXT</text>
+  <text x="2354" y="1270" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1278 H2390"/>
+  <text x="2052" y="1295" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="2222" y="1295" class="">TIMESTAMPTZ</text>
+  <text x="2354" y="1295" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1303 H2390"/>
+  <text x="2052" y="1320" class=""><title>Required for completed jobs</title>completed_at</text>
+  <text x="2222" y="1320" class="">TIMESTAMPTZ</text>
+  <text x="2354" y="1320" class="key" text-anchor="middle"></text>
+  </g>
+  <g id="bulk_upload_rows" role="group" aria-label="bulk_upload_rows">
+  <rect x="2040" y="1668" width="350" height="243" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M2048 1668 H2382 Q2390 1668 2390 1676 V1706 H2040 V1676 Q2040 1668 2048 1668Z" fill="#2F6496"/>
+  <text x="2215" y="1693" class="name" text-anchor="middle">bulk_upload_rows</text>
+  <path class="rule" d="M2212 1706 V1911 M2318 1706 V1911"/>
+  <text x="2052" y="1726" class="heading">Column name</text>
+  <text x="2222" y="1726" class="heading">Data type</text>
+  <text x="2354" y="1726" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M2040 1736 H2390"/>
+  <text x="2052" y="1753" class=""><title>PRIMARY KEY with row_number, REFERENCES bulk_jobs(job_id) ON DELETE CASCADE</title>job_id</text>
+  <text x="2222" y="1753" class="">UUID</text>
+  <text x="2354" y="1753" class="key" text-anchor="middle">PK* / FK</text>
+  <path class="rule" d="M2040 1761 H2390"/>
+  <text x="2052" y="1778" class=""><title>PRIMARY KEY with job_id, positive</title>row_number</text>
+  <text x="2222" y="1778" class="">INTEGER</text>
+  <text x="2354" y="1778" class="key" text-anchor="middle">PK*</text>
+  <path class="rule" d="M2040 1786 H2390"/>
+  <text x="2052" y="1803" class=""><title>NOT NULL, JSON object</title>row_input</text>
+  <text x="2222" y="1803" class="">JSONB</text>
+  <text x="2354" y="1803" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1811 H2390"/>
+  <text x="2052" y="1828" class=""><title>NOT NULL DEFAULT queued</title>status</text>
+  <text x="2222" y="1828" class="">TEXT</text>
+  <text x="2354" y="1828" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1836 H2390"/>
+  <text x="2052" y="1853" class=""><title>Required for created and reused</title>output_item_id</text>
+  <text x="2222" y="1853" class="">INTEGER</text>
+  <text x="2354" y="1853" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1861 H2390"/>
+  <text x="2052" y="1878" class=""><title>Required for created and reused</title>output_url</text>
+  <text x="2222" y="1878" class="">TEXT</text>
+  <text x="2354" y="1878" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M2040 1886 H2390"/>
+  <text x="2052" y="1903" class=""><title>Required for failed</title>error</text>
+  <text x="2222" y="1903" class="">JSONB</text>
+  <text x="2354" y="1903" class="key" text-anchor="middle"></text>
+  </g>
+  <text x="40" y="2018" class="note">Key markers show participation. See the database schema for composite key membership, partial-index predicates, defaults, and checks.</text>
+</svg>
