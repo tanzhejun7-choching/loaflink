@@ -72,9 +72,10 @@ CREATE TABLE users (
 
 CREATE TABLE short_urls (
     shortlink_id SERIAL,
-    user_id INTEGER NOT NULL CONSTRAINT short_urls_user_id_fkey
-        REFERENCES users(user_id),
+    created_by_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
     original_url TEXT NOT NULL,
+    short_code TEXT,
+    short_link TEXT,
     domain TEXT CONSTRAINT short_urls_domain_length_check
         CHECK (char_length(domain) <= 253),
     path_style TEXT NOT NULL DEFAULT 'automatic' CONSTRAINT short_urls_path_style_length_check
@@ -99,12 +100,31 @@ CREATE TABLE short_urls (
     CONSTRAINT short_urls_copy_format_check CHECK (copy_format IN ('link', 'title-link'))
 );
 
--- List a user's newest short links first.
-CREATE INDEX IF NOT EXISTS idx_short_owner_date
-    ON short_urls (user_id, created_at);
--- Keep one automatic short link per owner and exact saved destination.
+CREATE TABLE short_url_users (
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    shortlink_id INTEGER NOT NULL REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT short_url_users_pkey PRIMARY KEY (user_id, shortlink_id)
+);
+
+-- List each user's newest owned or reused short links.
+CREATE INDEX IF NOT EXISTS idx_short_url_users_user_date
+    ON short_url_users (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_short_url_users_link
+    ON short_url_users (shortlink_id, user_id);
+-- Share one automatic short link globally for each exact saved destination.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_short_auto_dest
-    ON short_urls (user_id, original_url) WHERE path_style = 'automatic';
+    ON short_urls (original_url) WHERE path_style = 'automatic';
+-- Reuse an identical active customized configuration across accounts.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
+    ON short_urls (
+        original_url,
+        COALESCE(domain, ''),
+        path_style,
+        COALESCE(custom_path, ''),
+        COALESCE(title, ''),
+        copy_format
+    ) WHERE path_style <> 'automatic' AND is_active;
 
 CREATE TABLE short_codes (
     short_code TEXT,
@@ -117,6 +137,10 @@ CREATE TABLE short_codes (
     ),
     CONSTRAINT short_codes_current_link_check CHECK (retired_at IS NOT NULL OR shortlink_id IS NOT NULL)
 );
+
+-- Keep one current public code path on each short URL record.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_code
+    ON short_urls (short_code) WHERE short_code IS NOT NULL;
 
 -- Allow one current public ending per link.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_current

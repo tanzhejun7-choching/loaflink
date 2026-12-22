@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Text,
     text,
@@ -52,10 +53,34 @@ class Users(Base):
 
 class ShortUrls(Base):
     __tablename__ = "short_urls"
+    __table_args__ = (
+        Index(
+            "idx_short_auto_dest",
+            "original_url",
+            unique=True,
+            postgresql_where=text("path_style = 'automatic'"),
+        ),
+        Index(
+            "idx_short_custom_config",
+            "original_url",
+            text("COALESCE(domain, '')"),
+            "path_style",
+            text("COALESCE(custom_path, '')"),
+            text("COALESCE(title, '')"),
+            "copy_format",
+            unique=True,
+            postgresql_where=text("path_style <> 'automatic' AND is_active"),
+        ),
+    )
 
     shortlink_id = Column(Integer, primary_key=True)
-    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    # The account that first created this globally shareable link record.
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id", ondelete="SET NULL"))
     original_url = Column(Text, nullable=False)
+    # Current public code path; short_codes keeps the historical reservation registry.
+    short_code = Column(Text, unique=True)
+    # Generated short URL; absolute when a custom domain is supplied, otherwise a path.
+    short_link = Column(Text, nullable=False, unique=True)
     domain = Column(Text)
     path_style = Column(Text, nullable=False, server_default=text("'automatic'"))
     custom_path = Column(Text)
@@ -65,6 +90,22 @@ class ShortUrls(Base):
     expires_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
+
+
+class ShortUrlUsers(Base):
+    __tablename__ = "short_url_users"
+    __table_args__ = (
+        Index("idx_short_url_users_user_date", "user_id", text("created_at DESC")),
+        Index("idx_short_url_users_link", "shortlink_id", "user_id"),
+    )
+
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    shortlink_id = Column(
+        Integer,
+        ForeignKey("short_urls.shortlink_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
 
 
 class ShortCodes(Base):

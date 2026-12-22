@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2430 2053" role="img" aria-labelledby="title description">
   <title id="title">LoafLink full entity relationship diagram</title>
-  <desc id="description">All columns across the eleven PostgreSQL tables, with foreign key relationships.</desc>
+  <desc id="description">All columns across the twelve PostgreSQL tables, with shared short-link account associations.</desc>
   <style>
     text { fill: #182E40; font: 14px ui-monospace, Menlo, Consolas, monospace }
     .name { fill: white; font: bold 19px system-ui, sans-serif }
@@ -14,11 +14,21 @@
   <rect width="2430" height="2053" fill="#F4F8FB"/>
   <text x="40" y="51" class="page-title">LoafLink · Full ER Diagram</text>
   <text x="40" y="79" class="note">PK = primary key · FK = foreign key · UK = unique key · * = composite or partial key</text>
-  <text x="40" y="103" class="note">OAuth authorization codes are stored in Redis. Each click or scan is recorded as one analytics event.</text>
+  <text x="40" y="103" class="note">OAuth codes are stored in Redis. Short links are shared through short_url_users; analytics stay on the shared link.</text>
   <path class="edge" d="M1200 775 V935 M215 935 H2215"/>
   <path class="edge" d="M215 935 V1035"/>
   <text x="215" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
-  <text x="215" y="999" class="edge-label" text-anchor="middle">short_urls.user_id</text>
+  <text x="215" y="999" class="edge-label" text-anchor="middle">short_urls.created_by_user_id</text>
+  <path class="edge" d="M1000 400 H390 V679"/>
+  <text x="690" y="390" class="edge-label" text-anchor="middle">users.user_id =</text>
+  <text x="690" y="409" class="edge-label" text-anchor="middle">short_url_users.user_id</text>
+  <path class="edge" d="M40 679 H12 V1200 H40"/>
+  <text x="50" y="815" class="edge-label">short_urls.shortlink_id =</text>
+  <text x="50" y="834" class="edge-label">short_url_users.shortlink_id</text>
+  <text x="987" y="390" class="edge-label">1</text>
+  <text x="395" y="697" class="edge-label">0..*</text>
+  <text x="20" y="695" class="edge-label">0..*</text>
+  <text x="20" y="1218" class="edge-label">1</text>
   <path class="edge" d="M615 935 V1035"/>
   <text x="615" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
   <text x="615" y="999" class="edge-label" text-anchor="middle">qrcodes.user_id</text>
@@ -153,11 +163,36 @@
   <text x="1232" y="767" class="">TIMESTAMPTZ</text>
   <text x="1364" y="767" class="key" text-anchor="middle"></text>
   </g>
+  <g id="short_url_users" role="group" aria-label="short_url_users">
+  <rect x="40" y="600" width="350" height="158" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M48 600 H382 Q390 600 390 608 V638 H40 V608 Q40 600 48 600Z" fill="#2F6496"/>
+  <text x="215" y="625" class="name" text-anchor="middle">short_url_users</text>
+  <path class="rule" d="M212 638 V758 M318 638 V758"/>
+  <text x="52" y="658" class="heading">Column name</text>
+  <text x="222" y="658" class="heading">Data type</text>
+  <text x="354" y="658" class="heading" text-anchor="middle">Key</text>
+  <path class="rule" d="M40 666 H390"/>
+  <text x="52" y="683"><title>Composite primary key, references users(user_id)</title>user_id</text>
+  <text x="222" y="683">INTEGER</text>
+  <text x="354" y="683" class="key" text-anchor="middle">PK/FK</text>
+  <path class="rule" d="M40 691 H390"/>
+  <text x="52" y="708"><title>Composite primary key, references short_urls(shortlink_id)</title>shortlink_id</text>
+  <text x="222" y="708">INTEGER</text>
+  <text x="354" y="708" class="key" text-anchor="middle">PK/FK</text>
+  <path class="rule" d="M40 716 H390"/>
+  <text x="52" y="733">created_at</text>
+  <text x="222" y="733">TIMESTAMPTZ</text>
+  <text x="354" y="733" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 741 H390"/>
+  <text x="52" y="758" class="muted">one row per user/link pair</text>
+  <text x="222" y="758" class="muted"></text>
+  <text x="354" y="758" class="muted"></text>
+  </g>
   <g id="short_urls" role="group" aria-label="short_urls">
-  <rect x="40" y="1035" width="350" height="368" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="40" y="1035" width="350" height="393" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M48 1035 H382 Q390 1035 390 1043 V1073 H40 V1043 Q40 1035 48 1035Z" fill="#2F6496"/>
   <text x="215" y="1060" class="name" text-anchor="middle">short_urls</text>
-  <path class="rule" d="M212 1073 V1403 M318 1073 V1403"/>
+  <path class="rule" d="M212 1073 V1428 M318 1073 V1428"/>
   <text x="52" y="1093" class="heading">Column name</text>
   <text x="222" y="1093" class="heading">Data type</text>
   <text x="354" y="1093" class="heading" text-anchor="middle">Key</text>
@@ -166,49 +201,53 @@
   <text x="222" y="1120" class="">SERIAL</text>
   <text x="354" y="1120" class="key" text-anchor="middle">PK</text>
   <path class="rule" d="M40 1128 H390"/>
-  <text x="52" y="1145" class=""><title>NOT NULL REFERENCES users(user_id)</title>user_id</text>
+  <text x="52" y="1145" class="" style="font-size:12px"><title>Nullable REFERENCES users(user_id) ON DELETE SET NULL</title>created_by_user_id</text>
   <text x="222" y="1145" class="">INTEGER</text>
-  <text x="354" y="1145" class="key" text-anchor="middle">FK / UK*</text>
+  <text x="354" y="1145" class="key" text-anchor="middle">FK</text>
   <path class="rule" d="M40 1153 H390"/>
   <text x="52" y="1170" class=""><title>NOT NULL</title>original_url</text>
   <text x="222" y="1170" class="">TEXT</text>
   <text x="354" y="1170" class="key" text-anchor="middle">UK*</text>
   <path class="rule" d="M40 1178 H390"/>
-  <text x="52" y="1195" class=""><title>Max 253 characters</title>domain</text>
+  <text x="52" y="1195" class=""><title>Generated public short URL</title>short_link</text>
   <text x="222" y="1195" class="">TEXT</text>
-  <text x="354" y="1195" class="key" text-anchor="middle"></text>
+  <text x="354" y="1195" class="key" text-anchor="middle">UK*</text>
   <path class="rule" d="M40 1203 H390"/>
-  <text x="52" y="1220" class=""><title>NOT NULL DEFAULT &#x27;automatic&#x27;, Max 20 characters</title>path_style</text>
+  <text x="52" y="1220" class=""><title>Max 253 characters</title>domain</text>
   <text x="222" y="1220" class="">TEXT</text>
   <text x="354" y="1220" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1228 H390"/>
-  <text x="52" y="1245" class=""><title>Required for custom mode, Max 64 characters</title>custom_path</text>
+  <text x="52" y="1245" class=""><title>NOT NULL DEFAULT &#x27;automatic&#x27;, Max 20 characters</title>path_style</text>
   <text x="222" y="1245" class="">TEXT</text>
   <text x="354" y="1245" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1253 H390"/>
-  <text x="52" y="1270" class=""><title>Max 80 characters</title>title</text>
+  <text x="52" y="1270" class=""><title>Required for custom mode, Max 64 characters</title>custom_path</text>
   <text x="222" y="1270" class="">TEXT</text>
   <text x="354" y="1270" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1278 H390"/>
-  <text x="52" y="1295" class=""><title>NOT NULL DEFAULT &#x27;link&#x27;, Max 20 characters</title>copy_format</text>
+  <text x="52" y="1295" class=""><title>Max 80 characters</title>title</text>
   <text x="222" y="1295" class="">TEXT</text>
   <text x="354" y="1295" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1303 H390"/>
-  <text x="52" y="1320" class=""><title>NOT NULL DEFAULT TRUE</title>is_active</text>
-  <text x="222" y="1320" class="">BOOLEAN</text>
+  <text x="52" y="1320" class=""><title>NOT NULL DEFAULT &#x27;link&#x27;, Max 20 characters</title>copy_format</text>
+  <text x="222" y="1320" class="">TEXT</text>
   <text x="354" y="1320" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1328 H390"/>
-  <text x="52" y="1345" class="">expires_at</text>
-  <text x="222" y="1345" class="">TIMESTAMPTZ</text>
+  <text x="52" y="1345" class=""><title>NOT NULL DEFAULT TRUE</title>is_active</text>
+  <text x="222" y="1345" class="">BOOLEAN</text>
   <text x="354" y="1345" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1353 H390"/>
-  <text x="52" y="1370" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
+  <text x="52" y="1370" class="">expires_at</text>
   <text x="222" y="1370" class="">TIMESTAMPTZ</text>
   <text x="354" y="1370" class="key" text-anchor="middle"></text>
   <path class="rule" d="M40 1378 H390"/>
-  <text x="52" y="1395" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
+  <text x="52" y="1395" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
   <text x="222" y="1395" class="">TIMESTAMPTZ</text>
   <text x="354" y="1395" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1403 H390"/>
+  <text x="52" y="1420" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
+  <text x="222" y="1420" class="">TIMESTAMPTZ</text>
+  <text x="354" y="1420" class="key" text-anchor="middle"></text>
   </g>
   <g id="short_codes" role="group" aria-label="short_codes">
   <rect x="40" y="1668" width="350" height="168" rx="8" fill="white" stroke="#668DB0"/>

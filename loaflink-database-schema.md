@@ -128,13 +128,15 @@ CREATE TABLE IF NOT EXISTS users (
 
 **Purpose** — Stores the destination, sharing settings, and status for each short link.
 
-The API returns `short_link_url` next to `original_url`. It builds the public address from the configured origin and the current code in `short_codes`.
+The API returns `short_link` next to `original_url`. It stores the generated URL using the requested `domain`, or just the path when no domain is supplied.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | shortlink_id | SERIAL | PRIMARY KEY | Internal record identifier |
-| user_id | INTEGER | NOT NULL REFERENCES users(user_id) | Account that owns this resource |
+| created_by_user_id | INTEGER | NULL REFERENCES users(user_id) ON DELETE SET NULL | Account that first created this shared link record |
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
+| short_code | TEXT | UNIQUE when present | Current full public path, such as `loaflink/abc123` |
+| short_link | TEXT | UNIQUE when present | Generated short URL; absolute with `domain`, otherwise a relative path such as `/abc123` |
 | domain | TEXT | Max 253 characters | Optional requested domain from the designer (e.g., `loaf.example`) |
 | path_style | TEXT | NOT NULL DEFAULT 'automatic', Max 20 characters | Link ending mode: `automatic`, `title`, `destination`, or `custom` |
 | custom_path | TEXT | Required for custom mode, Max 64 characters | Requested ending when the custom mode is selected (e.g., `my-website`) |
@@ -148,19 +150,20 @@ The API returns `short_link_url` next to `original_url`. It builds the public ad
 **Indexes:**
 - UNIQUE INDEX `short_urls_pkey` on `shortlink_id`, created by the primary key constraint
   - **Use case**. Open or update a saved short link by its internal record ID.
-- INDEX `idx_short_owner_date` on `(user_id, created_at)` for date sorting in My Loaves
-  - **Use case**. Show a user’s 20 most recently created short links in My Loaves.
-- UNIQUE INDEX `idx_short_auto_dest` on `(user_id, original_url)` for automatic links
-  - **Use case**. Return the same automatic short link for a user and destination, including when two requests arrive together.
+- UNIQUE INDEX `idx_short_auto_dest` on `original_url` for automatic links
+  - **Use case**. Share one automatic short link for the same destination across all accounts.
+- UNIQUE INDEX `idx_short_custom_config` on the exact customized settings for active links
+  - **Use case**. Reuse an identical customized link across accounts while allowing different configurations.
 
 **SQL for creating the table:**
 
 ```sql
 CREATE TABLE IF NOT EXISTS short_urls (
     shortlink_id SERIAL,
-    user_id INTEGER NOT NULL CONSTRAINT short_urls_user_id_fkey
-        REFERENCES users(user_id),
+    created_by_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
     original_url TEXT NOT NULL,
+    short_code TEXT,
+    short_link TEXT,
     domain TEXT CONSTRAINT short_urls_domain_length_check
         CHECK (char_length(domain) <= 253),
     path_style TEXT NOT NULL DEFAULT 'automatic' CONSTRAINT short_urls_path_style_length_check
@@ -185,15 +188,63 @@ CREATE TABLE IF NOT EXISTS short_urls (
     CONSTRAINT short_urls_copy_format_check CHECK (copy_format IN ('link', 'title-link'))
 );
 
--- List a user's newest short links first.
-CREATE INDEX IF NOT EXISTS idx_short_owner_date
-    ON short_urls (user_id, created_at);
--- Keep one automatic short link per owner and exact saved destination.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_link
+    ON short_urls (short_link) WHERE short_link IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_code
+    ON short_urls (short_code) WHERE short_code IS NOT NULL;
+
+-- Share one automatic link globally for each exact saved destination.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_short_auto_dest
-    ON short_urls (user_id, original_url) WHERE path_style = 'automatic';
+    ON short_urls (original_url) WHERE path_style = 'automatic';
+-- Reuse identical active customized link configurations globally.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
+    ON short_urls (
+        original_url,
+        COALESCE(domain, ''),
+        path_style,
+        COALESCE(custom_path, ''),
+        COALESCE(title, ''),
+        copy_format
+    ) WHERE path_style <> 'automatic' AND is_active;
 ```
 
 **Validation example:** With `path_style = 'custom'`, `custom_path = 'my-website'` passes the custom-path check. A missing or space-only path fails `short_urls_custom_path_required_check`.
+
+---
+
+### Table: **short_url_users**
+
+**Purpose** — Records which accounts can see and manage each shared short link. Automatic links and identical customized links can be associated with multiple users; click analytics remain attached to the shared `shortlink_id`.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| user_id | INTEGER | NOT NULL REFERENCES users(user_id) ON DELETE CASCADE | Account associated with the link |
+| shortlink_id | INTEGER | NOT NULL REFERENCES short_urls(shortlink_id) ON DELETE CASCADE | Shared link record |
+| created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When this account gained access to the link |
+
+**Indexes:**
+- UNIQUE INDEX `short_url_users_pkey` on `(user_id, shortlink_id)`
+  - **Use case**. Prevent duplicate account-to-link associations.
+- INDEX `idx_short_url_users_user_date` on `(user_id, created_at DESC)`
+  - **Use case**. List a user’s newest links in My Loaves.
+- INDEX `idx_short_url_users_link` on `(shortlink_id, user_id)`
+  - **Use case**. Find all accounts associated with one shared link.
+
+**SQL for creating the table:**
+
+```sql
+CREATE TABLE IF NOT EXISTS short_url_users (
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    shortlink_id INTEGER NOT NULL REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT short_url_users_pkey PRIMARY KEY (user_id, shortlink_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_short_url_users_user_date
+    ON short_url_users (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_short_url_users_link
+    ON short_url_users (shortlink_id, user_id);
+```
 
 ---
 
@@ -775,10 +826,10 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Access tokens identify an `account_sessions` row. Check session revocation and the inactivity deadline on authenticated requests and refresh. A website activity signal extends inactivity. Refresh updates the access credential lifetime.
    - An eligible account has at most one current reset link. A new request replaces both reset fields in `users`. Lock the account row and recheck the digest and expiry before changing the password. Clear both reset fields and revoke website sessions in the same transaction. A signed-in password change also clears pending reset credentials and revokes website sessions.
 2. **Short-link customization**
-   - The backend resolves the chosen ending mode and stores the resulting unique `short_code` in `short_codes`. It builds the public URL from the configured origin and route, then returns it as `short_link_url` in the API response for display, copying, and sharing. For example, `my-website` becomes `https://loaf.example/my-website`.
+   - The backend resolves the chosen ending mode and stores the resulting unique `short_code` in `short_codes`. It builds `short_link` from the requested `domain` and code, or stores a relative path such as `/my-website` when no domain is supplied.
    - Trim surrounding whitespace before saving and comparing automatic destinations. If an insert conflicts with `idx_short_auto_dest`, return the existing record.
    - Create the link and its current code in one transaction. When changing an ending, retire the old code, assign the new code, and update the same link in one transaction. Roll back if the new code is unavailable. A retired code returns `410`. On permanent deletion, remove the current code or retire it before deleting the link. Retained retired codes keep their reservation and their link reference becomes `NULL`.
-   - The `domain` field stores an optional requested domain from the designer. During the preview phase, it does not determine the public origin.
+   - The `domain` field stores an optional requested domain from the designer and is used as the host in `short_link` when supplied.
 3. **QR code and barcode generation**
    - The database enforces `tracking_code` uniqueness within each QR code or barcode table. The route prefix distinguishes the two types. The backend combines the configured public origin, the resource route, and the code to form the tracking URL. For example, `abc123` becomes `https://loaf.example/q/abc123` and `def456` becomes `https://loaf.example/b/def456`. The API returns these URLs as `qr_code_url` and `barcode_url`, respectively.
    - The backend encodes that URL and applies the stored design options when rendering an image. Optional image fields hold references to rendered assets. Keep previously published tracking routes reachable so printed codes continue to resolve.

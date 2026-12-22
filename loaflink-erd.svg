@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1490" role="img" aria-labelledby="title description">
   <title id="title">LoafLink entity relationship diagram</title>
-  <desc id="description">Eleven PostgreSQL tables. Users own redirect resources, website sessions, grants, and bulk jobs. Each job has source rows. Short links reserve public codes, and each click or scan is recorded as one analytics event.</desc>
+  <desc id="description">Twelve PostgreSQL tables. Short links are shared through short_url_users so multiple accounts can manage one link record.</desc>
   <style>
     text { fill: #182E40; font: 15px ui-monospace, Menlo, Consolas, monospace }
     .title { fill: white; font: bold 19px system-ui, sans-serif }
@@ -23,11 +23,17 @@
   <text x="1360" y="613" text-anchor="middle" class="edge-label">app_tokens.grant_id</text>
   <text x="1371" y="545" class="cardinality">1</text>
   <text x="1371" y="677" class="cardinality">0..*</text>
-  <path class="edge" d="M520 182 V225 H180 V340"/>
-  <text x="332" y="250" text-anchor="middle" class="edge-label">users.user_id =</text>
-  <text x="332" y="269" text-anchor="middle" class="edge-label">short_urls.user_id</text>
-  <text x="478" y="203" text-anchor="start" class="cardinality">1</text>
-  <text x="191" y="326" text-anchor="start" class="cardinality">0..*</text>
+  <path class="edge" d="M765 150 H800 V330 H335 V438"/>
+  <text x="585" y="300" text-anchor="middle" class="edge-label">users.user_id =</text>
+  <text x="585" y="319" text-anchor="middle" class="edge-label">short_urls.created_by_user_id</text>
+  <text x="779" y="140" class="cardinality">1</text>
+  <text x="346" y="452" class="cardinality">0..*</text>
+  <path class="edge" d="M520 182 V185 H180 V190"/>
+  <text x="530" y="178" class="cardinality">1</text>
+  <text x="180" y="184" class="cardinality">0..*</text>
+  <path class="edge" d="M180 320 V340"/>
+  <text x="191" y="339" class="cardinality">1</text>
+  <text x="191" y="325" class="cardinality">0..*</text>
   <path class="edge" d="M610 182 V340"/>
   <text x="610" y="250" text-anchor="middle" class="edge-label">users.user_id =</text>
   <text x="610" y="269" text-anchor="middle" class="edge-label">qrcodes.user_id</text>
@@ -77,11 +83,11 @@
   <text x="467" y="174" text-anchor="start" class="muted">...</text>
   <text x="609" y="174" text-anchor="start" class="muted">...</text>
   <text x="725" y="174" text-anchor="start" class="muted">...</text>
-  <rect x="25" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="25" y="340" width="310" height="208" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M33 340 H327 Q335 340 335 348 V368 H25 V348 Q25 340 33 340Z" fill="#2F6496"/>
   <text x="180" y="360" text-anchor="middle" class="title">short_urls</text>
-  <path class="rule" d="M167 368 V524"/>
-  <path class="rule" d="M283 368 V524"/>
+  <path class="rule" d="M167 368 V548"/>
+  <path class="rule" d="M283 368 V548"/>
   <text x="37" y="386" text-anchor="start" class="heading">Column name</text>
   <text x="179" y="386" text-anchor="start" class="heading">Data type</text>
   <text x="295" y="386" text-anchor="start" class="heading">Key</text>
@@ -90,19 +96,41 @@
   <text x="179" y="412" text-anchor="start" class="">INTEGER</text>
   <text x="295" y="412" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M25 420 H335"/>
-  <text x="37" y="438" text-anchor="start" class="">user_id</text>
+  <text x="37" y="438" text-anchor="start" class="" style="font-size:12px">created_by_user_id</text>
   <text x="179" y="438" text-anchor="start" class="">INTEGER</text>
   <text x="295" y="438" text-anchor="start" class="key">FK</text>
   <path class="rule" d="M25 446 H335"/>
   <text x="37" y="464" text-anchor="start" class="">original_url</text>
   <text x="179" y="464" text-anchor="start" class="">TEXT</text>
   <path class="rule" d="M25 472 H335"/>
-  <text x="37" y="490" text-anchor="start" class="">is_active</text>
-  <text x="179" y="490" text-anchor="start" class="">BOOLEAN</text>
+  <text x="37" y="490" text-anchor="start" class="">short_link</text>
+  <text x="179" y="490" text-anchor="start" class="">TEXT</text>
   <path class="rule" d="M25 498 H335"/>
-  <text x="37" y="516" text-anchor="start" class="muted">...</text>
-  <text x="179" y="516" text-anchor="start" class="muted">...</text>
-  <text x="295" y="516" text-anchor="start" class="muted">...</text>
+  <text x="37" y="516" text-anchor="start" class="">is_active</text>
+  <text x="179" y="516" text-anchor="start" class="">BOOLEAN</text>
+  <path class="rule" d="M25 524 H335"/>
+  <text x="37" y="542" text-anchor="start" class="muted">...</text>
+  <text x="179" y="542" text-anchor="start" class="muted">...</text>
+  <text x="295" y="542" text-anchor="start" class="muted">...</text>
+  <rect x="25" y="190" width="310" height="130" rx="8" fill="white" stroke="#668DB0"/>
+  <path d="M33 190 H327 Q335 190 335 198 V218 H25 V198 Q25 190 33 190Z" fill="#2F6496"/>
+  <text x="180" y="210" text-anchor="middle" class="title">short_url_users</text>
+  <path class="rule" d="M167 218 V320 M283 218 V320"/>
+  <text x="37" y="236" class="heading">Column name</text>
+  <text x="179" y="236" class="heading">Data type</text>
+  <text x="295" y="236" class="heading">Key</text>
+  <path class="rule" d="M25 244 H335"/>
+  <text x="37" y="262">user_id</text>
+  <text x="179" y="262">INTEGER</text>
+  <text x="295" y="262" class="key">PK/FK</text>
+  <path class="rule" d="M25 270 H335"/>
+  <text x="37" y="288">shortlink_id</text>
+  <text x="179" y="288">INTEGER</text>
+  <text x="295" y="288" class="key">PK/FK</text>
+  <path class="rule" d="M25 296 H335"/>
+  <text x="37" y="314">created_at</text>
+  <text x="179" y="314" style="font-size:13px">TIMESTAMPTZ</text>
+  <text x="295" y="314" class="muted"></text>
   <rect x="455" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M463 340 H757 Q765 340 765 348 V368 H455 V348 Q455 340 463 340Z" fill="#2F6496"/>
   <text x="610" y="360" text-anchor="middle" class="title">qrcodes</text>
