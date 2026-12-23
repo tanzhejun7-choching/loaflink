@@ -2,6 +2,7 @@
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -34,7 +35,6 @@ class Users(Base):
     # External identity, such as Google and its subject ID.
     auth_provider = Column(Text)
     auth_provider_id = Column(Text)
-    display_name = Column(Text)
     first_name = Column(Text)
     last_name = Column(Text)
     birthday = Column(Date)
@@ -129,9 +129,19 @@ class QRcodes(Base):
     )
     title = Column(Text)
     pattern = Column(Text, nullable=False, server_default=text("'square'"))
-    corners = Column(Text, nullable=False, server_default=text("'square'"))
+    corners = Column(
+        Text,
+        CheckConstraint("corners IN ('square', 'round')", name="qrcodes_corners_check"),
+        nullable=False,
+        server_default=text("'square'"),
+    )
     color = Column(Text, nullable=False, server_default=text("'#6b321d'"))
-    frame = Column(Text, nullable=False, server_default=text("'none'"))
+    frame = Column(
+        Text,
+        CheckConstraint("frame IN ('none', 'border')", name="qrcodes_frame_check"),
+        nullable=False,
+        server_default=text("'none'"),
+    )
     caption = Column(Text, nullable=False, server_default=text("'none'"))
     qr_code_image = Column(Text)
     is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
@@ -153,9 +163,16 @@ class Barcodes(Base):
     title = Column(Text)
     height = Column(Text, nullable=False, server_default=text("'standard'"))
     color = Column(Text, nullable=False, server_default=text("'#000000'"))
-    frame = Column(Text, nullable=False, server_default=text("'none'"))
-    caption = Column(Text, nullable=False, server_default=text("'none'"))
-    custom_caption = Column(Text)
+    frame = Column(
+        Text,
+        CheckConstraint("frame IN ('none', 'border')", name="barcodes_frame_check"),
+        nullable=False,
+        server_default=text("'none'"),
+    )
+    caption = Column(
+        Text,
+        CheckConstraint("char_length(caption) <= 200", name="barcodes_caption_length_check"),
+    )
     barcode_image = Column(Text)
     is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
     expires_at = Column(DateTime(timezone=True))

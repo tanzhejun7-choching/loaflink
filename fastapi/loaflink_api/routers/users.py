@@ -24,7 +24,6 @@ class UserRegister(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, description="Username must be between 3 and 50 characters")
     password: str = Field(..., min_length=8, max_length=72, description="Password must be between 8 and 72 characters")
     email: Optional[str] = Field(None, pattern=r"^[\w\.-]+@[\w\.-]+\.\w+$", description="Valid email address")
-    display_name: Optional[str] = Field(None, max_length=80, description="Display name for the user")
     first_name: Optional[str] = Field(None, max_length=50)
     last_name: Optional[str] = Field(None, max_length=50)
     birthday: Optional[datetime] = Field(None, description="User's birthday in YYYY-MM-DD format")
@@ -36,7 +35,6 @@ class UserRegister(BaseModel):
 
 
 class UserProfileEditableFields(BaseModel):
-    display_name: str | None = Field(..., max_length=80)
     first_name: str | None = Field(..., max_length=50)
     last_name: str | None = Field(..., max_length=50)
     birthday: date | None
@@ -49,7 +47,7 @@ class UserProfileEditableFields(BaseModel):
 
 class UserProfileFull(UserProfileEditableFields):
     user_id: int
-    username: str
+    username: str = Field(description="Read-only account name shown on the profile.")
     email: Optional[str] = None
 
 

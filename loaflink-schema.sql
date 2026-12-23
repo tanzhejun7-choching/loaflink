@@ -28,8 +28,6 @@ CREATE TABLE users (
     password_reset_expires_at TIMESTAMPTZ,
     auth_provider TEXT,
     auth_provider_id TEXT,
-    display_name TEXT CONSTRAINT users_display_name_length_check
-        CHECK (char_length(display_name) <= 80),
     first_name TEXT CONSTRAINT users_first_name_length_check
         CHECK (char_length(first_name) <= 50),
     last_name TEXT CONSTRAINT users_last_name_length_check
@@ -177,9 +175,9 @@ CREATE TABLE qrcodes (
     CONSTRAINT qr_tracking_code_key UNIQUE (tracking_code),
 
     CONSTRAINT qrcodes_pattern_check CHECK (pattern IN ('square', 'round', 'dot')),
-    CONSTRAINT qrcodes_corners_check CHECK (corners IN ('square', 'round', 'cat')),
+    CONSTRAINT qrcodes_corners_check CHECK (corners IN ('square', 'round')),
     CONSTRAINT qrcodes_color_check CHECK (color IN ('#6b321d', '#007c70', '#c44412', '#175bc4', '#000000')),
-    CONSTRAINT qrcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
+    CONSTRAINT qrcodes_frame_check CHECK (frame IN ('none', 'border')),
     CONSTRAINT qrcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
 );
 
@@ -205,10 +203,8 @@ CREATE TABLE barcodes (
         CHECK (char_length(color) <= 7),
     frame TEXT NOT NULL DEFAULT 'none' CONSTRAINT barcodes_frame_length_check
         CHECK (char_length(frame) <= 20),
-    caption TEXT NOT NULL DEFAULT 'none' CONSTRAINT barcodes_caption_length_check
-        CHECK (char_length(caption) <= 20),
-    custom_caption TEXT CONSTRAINT barcodes_custom_caption_length_check
-        CHECK (char_length(custom_caption) <= 20),
+    caption TEXT CONSTRAINT barcodes_caption_length_check
+        CHECK (char_length(caption) <= 200),
     barcode_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -219,8 +215,7 @@ CREATE TABLE barcodes (
 
     CONSTRAINT barcodes_height_check CHECK (height IN ('short', 'standard', 'tall')),
     CONSTRAINT barcodes_color_check CHECK (color IN ('#6b321d', '#007c70', '#c44412', '#175bc4', '#000000')),
-    CONSTRAINT barcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
-    CONSTRAINT barcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
+    CONSTRAINT barcodes_frame_check CHECK (frame IN ('none', 'border'))
 );
 
 COMMENT ON COLUMN barcodes.barcode_url IS 'Public scan path including /b/, e.g. /b/bar456';

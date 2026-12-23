@@ -39,21 +39,20 @@ Each app grant belongs to one user. A grant can have multiple tokens over its li
 
 **Purpose** — Stores LoafLink accounts, including sign-in details, profiles, preferences, and the current password reset credential.
 
-The [full ER diagram](loaflink-erd-full.svg) highlights the nine fields from `display_name` through `location` that [PUT /users/my-profile](loaflink-api.md#23-update-my-profile) accepts. The [profile response](loaflink-api.md#22-get-my-profile) also includes `user_id`, `username` and `email`. Credentials and password reset data stay out of the response.
+[PUT /users/my-profile](loaflink-api.md#23-update-my-profile) accepts the eight fields from `first_name` through `location`. The [profile response](loaflink-api.md#22-get-my-profile) also includes `user_id`, `username` and `email`. Credentials and password reset data stay out of the response.
 
-For an existing database, deploy the updated API before running the [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql). Back up any values you need from the two retired columns. The migration permanently removes those values and keeps all accounts.
+For an existing database, deploy the updated API first and back up any values you need to keep. The [account name migration](fastapi/migrations/2026_12_23_drop_user_display_name.sql) permanently removes the separate name column and preserves every username. The earlier [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql) removes the two other retired profile columns independently.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | user_id | SERIAL | PRIMARY KEY | Permanent internal account identifier assigned at creation |
-| username | TEXT | NOT NULL UNIQUE | Username used for local sign-in (e.g., `loaf-baker`). Read-only after registration in this version. |
+| username | TEXT | NOT NULL UNIQUE | Account name shown on the profile and used for local sign-in (e.g., `loaf-baker`). Read-only after registration. |
 | email | TEXT | UNIQUE, nullable | Optional account email address (e.g., `baker@example.com`). Read-only after registration in this version. |
 | hashed_password | TEXT |  | Password hash for accounts that use local sign-in |
 | password_reset_token_hash | TEXT | Nullable, UNIQUE, 64 lowercase hex characters | Digest of the account’s current reset token |
 | password_reset_expires_at | TIMESTAMPTZ | Nullable, paired with the reset token hash | When the current reset link expires |
 | auth_provider | TEXT | Paired with `auth_provider_id` | `NULL` for local-only accounts or `google` for accounts linked to Google |
 | auth_provider_id | TEXT | Unique with `auth_provider` | External account identifier. For Google, store the verified ID token’s `sub` as text (e.g., `10769150350006150715113082367`) |
-| display_name | TEXT | Max 80 characters | Name shown in the profile header (e.g., `Alex Chen`) |
 | first_name | TEXT | Max 50 characters | Optional first name (e.g., `Alex`) |
 | last_name | TEXT | Max 50 characters | Optional last name (e.g., `Chen`) |
 | birthday | DATE |  | Optional birthday (e.g., `1995-06-15`) |
@@ -92,8 +91,6 @@ CREATE TABLE IF NOT EXISTS users (
     password_reset_expires_at TIMESTAMPTZ,
     auth_provider TEXT,
     auth_provider_id TEXT,
-    display_name TEXT CONSTRAINT users_display_name_length_check
-        CHECK (char_length(display_name) <= 80),
     first_name TEXT CONSTRAINT users_first_name_length_check
         CHECK (char_length(first_name) <= 50),
     last_name TEXT CONSTRAINT users_last_name_length_check
@@ -381,9 +378,9 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
 | Field | Default | Accepted values |
 |---|---|---|
 | `pattern` | `square` | `square`, `round`, `dot` |
-| `corners` | `square` | `square`, `round`, `cat` |
+| `corners` | `square` | `square`, `round` |
 | `color` | `#6b321d` | `#6b321d`, `#007c70`, `#c44412`, `#175bc4`, `#000000` |
-| `frame` | `none` | `none`, `border`, `cat` |
+| `frame` | `none` | `none`, `border` |
 | `caption` | `none` | `none`, `text`, `pill`, `arrow` |
 
 **Columns**
@@ -397,9 +394,9 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
 | qr_code_url | TEXT | NOT NULL UNIQUE | Tracking path saved at creation (e.g., `/q/qr123`) |
 | title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
 | pattern | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Module shape: `square`, `round`, or `dot` |
-| corners | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Corner marker style: `square`, `round`, or `cat` |
+| corners | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Corner markers can be `square` or `round`. |
 | color | TEXT | NOT NULL DEFAULT '#6b321d', Max 7 characters | Ink color from the designer palette (e.g., `#007c70` for Teal) |
-| frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style: `none`, `border`, or `cat` |
+| frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style, either `none` or `border` |
 | caption | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Caption style: `none`, `text`, `pill`, or `arrow` |
 | qr_code_image | TEXT |  | Optional reference to a backend-rendered image (e.g., `qrcodes/abc123.png`) |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
@@ -449,9 +446,9 @@ CREATE TABLE IF NOT EXISTS qrcodes (
     CONSTRAINT qr_tracking_code_key UNIQUE (tracking_code),
 
     CONSTRAINT qrcodes_pattern_check CHECK (pattern IN ('square', 'round', 'dot')),
-    CONSTRAINT qrcodes_corners_check CHECK (corners IN ('square', 'round', 'cat')),
+    CONSTRAINT qrcodes_corners_check CHECK (corners IN ('square', 'round')),
     CONSTRAINT qrcodes_color_check CHECK (color IN ('#6b321d', '#007c70', '#c44412', '#175bc4', '#000000')),
-    CONSTRAINT qrcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
+    CONSTRAINT qrcodes_frame_check CHECK (frame IN ('none', 'border')),
     CONSTRAINT qrcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
 );
 
@@ -472,6 +469,8 @@ CREATE INDEX IF NOT EXISTS idx_qr_owner_date
 
 For an existing database, run the [barcode path migration](fastapi/migrations/2026_12_23_add_barcode_url.sql) in pgAdmin’s Query Tool. It fills missing paths from existing tracking codes and returns up to ten records for review.
 
+The [barcode caption migration](fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) copies nonblank custom text into `caption`, even when the old style was hidden. Without custom text, a hidden caption becomes `NULL` and a visible caption becomes `Scan me`. The migration removes the old style choices and the separate text column in one transaction.
+
 The [planned barcode endpoints](loaflink-api.md#5-barcode-endpoints) will save `/b/bar456` as `barcode_url` when creating a barcode with `tracking_code = 'bar456'`. The public redirect will use this path to find the saved `original_url`. The image renderer will encode the absolute scan URL.
 
 | Column | Type | Constraints | Description |
@@ -484,9 +483,8 @@ The [planned barcode endpoints](loaflink-api.md#5-barcode-endpoints) will save `
 | title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
 | height | TEXT | NOT NULL DEFAULT 'standard', Max 20 characters | Bar height: `short`, `standard`, or `tall` |
 | color | TEXT | NOT NULL DEFAULT '#000000', Max 7 characters | Ink color from the designer palette (e.g., `#007c70` for Teal) |
-| frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style: `none`, `border`, or `cat` |
-| caption | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Caption style: `none`, `text`, `pill`, or `arrow` |
-| custom_caption | TEXT | Max 20 characters | Optional barcode caption text (e.g., `Scan for menu`) |
+| frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style, either `none` or `border` |
+| caption | TEXT | Nullable, max 200 characters | Text displayed with the barcode (e.g., `Scan for menu`). `NULL` hides it. |
 | barcode_image | TEXT |  | Optional reference to a backend-rendered image (e.g., `barcodes/bar456.png`) |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
 | expires_at | TIMESTAMPTZ |  | Optional expiration time |
@@ -521,10 +519,8 @@ CREATE TABLE IF NOT EXISTS barcodes (
         CHECK (char_length(color) <= 7),
     frame TEXT NOT NULL DEFAULT 'none' CONSTRAINT barcodes_frame_length_check
         CHECK (char_length(frame) <= 20),
-    caption TEXT NOT NULL DEFAULT 'none' CONSTRAINT barcodes_caption_length_check
-        CHECK (char_length(caption) <= 20),
-    custom_caption TEXT CONSTRAINT barcodes_custom_caption_length_check
-        CHECK (char_length(custom_caption) <= 20),
+    caption TEXT CONSTRAINT barcodes_caption_length_check
+        CHECK (char_length(caption) <= 200),
     barcode_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -535,8 +531,7 @@ CREATE TABLE IF NOT EXISTS barcodes (
 
     CONSTRAINT barcodes_height_check CHECK (height IN ('short', 'standard', 'tall')),
     CONSTRAINT barcodes_color_check CHECK (color IN ('#6b321d', '#007c70', '#c44412', '#175bc4', '#000000')),
-    CONSTRAINT barcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
-    CONSTRAINT barcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
+    CONSTRAINT barcodes_frame_check CHECK (frame IN ('none', 'border'))
 );
 
 COMMENT ON COLUMN barcodes.barcode_url IS 'Public scan path including /b/, e.g. /b/bar456';
@@ -546,7 +541,7 @@ CREATE INDEX IF NOT EXISTS idx_bar_owner_date
     ON barcodes (user_id, created_at);
 ```
 
-**Validation example:** With the other fields valid, `height = 'tall'` and `custom_caption = 'Scan for menu'` pass. A caption over 20 characters fails `barcodes_custom_caption_length_check`.
+**Validation example** — With the other fields valid, `height = 'tall'` and `caption = 'Scan for menu'` pass. A 201-character caption fails `barcodes_caption_length_check`.
 
 ---
 
@@ -953,7 +948,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 ## Notes on Implementation
 
 1. **Account and authentication**
-   - Keep `user_id` fixed for the life of the account. The API treats `username` and `email` as read-only after registration. Users can update `display_name` from their profile.
+   - Keep `user_id` fixed for the life of the account. Show `username` on the profile. The API treats `username` and `email` as read-only after registration.
    - Local-only accounts store a password hash and leave both provider fields `NULL`. For Google, set `auth_provider` to `google` and store the verified ID token’s `sub` in `auth_provider_id`. A Google-only account leaves `hashed_password` as `NULL`. An account with both credentials can use either sign-in method.
    - Access tokens identify an `account_sessions` row. Check session revocation and the inactivity deadline on authenticated requests and refresh. A website activity signal extends inactivity. Refresh updates the access credential lifetime.
    - An eligible account has at most one current reset link. A new request replaces both reset fields in `users`. Lock the account row and recheck the digest and expiry before changing the password. Clear both reset fields and revoke website sessions in the same transaction. A signed-in password change also clears pending reset credentials and revokes website sessions.
@@ -961,9 +956,9 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - [Short link creation](#table-short_urls) writes the full code to both `short_urls.short_code` and `short_codes.short_code`. The URL in `short_link` includes a leading slash and an optional HTTPS host. A reused link keeps its saved URL.
    - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_codes) controls public routing. Before permanent deletion, remove or retire the current reservation so that the foreign key can be cleared.
 3. **QR code and barcode generation**
-   - [QR creation and reads](#table-qrcodes) return the path stored in `qr_code_url`. Each QR record has its own tracking code and scan history. The planned [barcode routes](#table-barcodes) will store and return `/b/{tracking_code}` in `barcode_url`.
+   - [QR creation and reads](#table-qrcodes) return the path stored in `qr_code_url`. Each QR record has its own tracking code and scan history. The planned [barcode creation route](loaflink-api.md#51-create-a-barcode) will store `/b/{tracking_code}` in `barcode_url`. The public barcode redirect is implemented and records scans against `barcode_id`.
    - All three QR handlers use synchronous `def` with SQLAlchemy `Session`. Route parameters use one line each and four spaces of indentation. The create and detail handlers build their responses inline. Inside `db.execute()`, put `select()`, `.where()` and each filter on separate lines. Use `.scalar_one_or_none()` for a single record and `.scalar_one()` for a count.
-   - Planned image rendering will encode the absolute tracking address and apply the saved design. A visible QR caption uses “Scan me.” A visible barcode caption uses its custom text when present and falls back to “Scan me.”
+   - Planned image rendering will encode the absolute tracking address and apply the saved design. QR codes use `caption` to style “Scan me” or hide it with `none`. Barcodes display the text in `caption` and omit it when the value is `NULL`.
 4. **History and analytics**
    - Use UTC for Analytics date filters and daily totals. Convert the selected start date and the day after the selected end date to timestamp bounds, then filter using `event_date >= start` and `event_date < end`. Group daily counts in the same time zone.
    - My Loaves lists active and inactive resources. Set `is_active` to enable or suspend public redirects.
@@ -987,8 +982,10 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Persist each resource and its result in the same transaction. Lock the batch row being processed so a worker retry cannot duplicate a completed result.
 8. **Database setup**
    - The [schema reset](loaflink-schema.sql) drops and recreates all 12 tables. For an existing database, run only the migrations that apply.
-   - The [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql) drops two columns from `users` and permanently deletes their values. Back them up first if needed.
+   - The [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql) drops two retired profile columns. The [account name migration](fastapi/migrations/2026_12_23_drop_user_display_name.sql) drops the separate name column. Back up any values you need before dropping columns.
    - The [QR path migration](fastapi/migrations/2026_12_23_add_qr_code_url.sql) and [barcode path migration](fastapi/migrations/2026_12_23_add_barcode_url.sql) add missing scan paths to `qrcodes` and `barcodes` respectively.
+   - The [barcode caption migration](fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) moves the saved text into a single nullable `caption` column.
+   - Run the [design options migration](fastapi/migrations/2026_12_23_update_design_options.sql) before loading saved records with the updated API. It resets retired frames to `none` and retired QR corners to `square` while preserving all other styles.
    - String columns use `TEXT` throughout. Column-level `CHECK` constraints enforce character limits where specified.
    - Treat `updated_at` as an application-managed timestamp after insert. Create the tables in the documented order so foreign keys can resolve.
 

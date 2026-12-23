@@ -367,7 +367,7 @@ Send the link only to the verified email on an eligible password account. Accoun
 
 ### 2. Users
 
-The [users table](loaflink-database-schema.md#table-users) stores 21 columns. The profile API returns three read-only identifiers and nine editable fields. The [full ER diagram](loaflink-erd-full.svg) highlights the editable fields in green.
+The [users table](loaflink-database-schema.md#table-users) stores 20 columns. Show `username` as the account name on the profile. The profile API returns three read-only identifiers and eight editable fields.
 
 #### 2.1. Register a local account
 
@@ -390,7 +390,7 @@ The [users table](loaflink-database-schema.md#table-users) stores 21 columns. Th
 
 **Validation rules**
 
-Username and password are required. Email and the nine [editable profile fields](#23-update-my-profile) are optional at registration. Registration limits `bio` and `website` to 200 characters each and `location` to 100 characters.
+Username and password are required. Email and the eight [editable profile fields](#23-update-my-profile) are optional at registration. Registration limits `bio` and `website` to 200 characters each and `location` to 100 characters.
 
 | Field | Rule |
 | --- | --- |
@@ -426,7 +426,6 @@ Username and password are required. Email and the nine [editable profile fields]
   "user_id": 42,
   "username": "alex",
   "email": "alex@example.com",
-  "display_name": "Alex Chen",
   "first_name": "Alex",
   "last_name": "Chen",
   "birthday": null,
@@ -457,7 +456,6 @@ Username and password are required. Email and the nine [editable profile fields]
 
 ```json
 {
-  "display_name": "Alex Chen",
   "first_name": "Alex",
   "last_name": "Chen",
   "nationality": null,
@@ -471,11 +469,10 @@ Username and password are required. Email and the nine [editable profile fields]
 
 **Validation rules**
 
-Send all nine fields in the table. Each field is required in the JSON object and accepts `null`. Send the current value for each field you want to keep, or `null` to clear it. A complete request with every field set to `null` clears the editable profile.
+Send all eight fields in the table. Each field is required in the JSON object and accepts `null`. Send the current value for each field you want to keep, or `null` to clear it. A complete request with every field set to `null` clears the editable profile.
 
 | Field          | Nullable | Validation when a value is provided                    |
 | -------------- | -------- | ------------------------------------------------------ |
-| `display_name` | Yes      | Text, up to 80 characters.                             |
 | `first_name`   | Yes      | Text, up to 50 characters.                             |
 | `last_name`    | Yes      | Text, up to 50 characters.                             |
 | `nationality`  | Yes      | Text, up to 80 characters.                             |
@@ -488,7 +485,7 @@ Send all nine fields in the table. Each field is required in the JSON object and
 **Profile Update Notes**
 
 - **Clearing fields.** Send `null` to clear a field.
-- **Account identifiers.** `user_id` is permanent. `username` and `email` are read-only after registration in this version. Sending any of these fields or an unknown field returns `422`. To change the name shown on the profile, update `display_name`.
+- **Account identifiers.** `user_id` is permanent. `username` and `email` are read-only after registration. Sending any of these fields or an unknown field returns `422`.
 - **Password changes.** Use the Authentication endpoints to change or reset a password.
 
 **Response**
@@ -500,7 +497,6 @@ Send all nine fields in the table. Each field is required in the JSON object and
   "user_id": 42,
   "username": "alex",
   "email": "alex@example.com",
-  "display_name": "Alex Chen",
   "first_name": "Alex",
   "last_name": "Chen",
   "birthday": null,
@@ -751,9 +747,9 @@ For an existing database, apply the [QR path migration](./fastapi/migrations/202
 | `original_url` | Yes      | No       | Absolute HTTP or HTTPS URL with a host.                                                   |
 | `title`        | No       | Yes      | Text up to 80 characters.                                                                 |
 | `pattern`      | No       | No       | `square` (default), `round`, or `dot`.                                                    |
-| `corners`      | No       | No       | `square` (default), `round`, or `cat`.                                                    |
+| `corners`      | No       | No       | `square` (default) or `round`.                                                            |
 | `color`        | No       | No       | Six-digit hex color from the designer palette, with a leading `#`. Defaults to `#6b321d`. |
-| `frame`        | No       | No       | `none` (default), `border`, or `cat`.                                                     |
+| `frame`        | No       | No       | `none` (default) or `border`.                                                             |
 | `caption`      | No       | No       | `none` (default), `text`, `pill`, or `arrow`.                                             |
 
 Omit optional fields to use their defaults or leave nullable fields unset. Reject unknown fields.
@@ -887,7 +883,7 @@ curl -i http://127.0.0.1:8000/q/qr123
 
 ### 5. Barcode Endpoints
 
-These endpoints are planned. For an existing database, apply the [barcode path migration](./fastapi/migrations/2026_12_23_add_barcode_url.sql) to add and populate `barcodes.barcode_url`.
+The barcode creation and image endpoints are planned. The public redirect in section 5.3 is implemented. For an existing database, apply the [barcode path migration](./fastapi/migrations/2026_12_23_add_barcode_url.sql) to add and populate `barcodes.barcode_url`. The [caption migration](./fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) moves existing barcode text into `caption`.
 
 #### 5.1. Create a barcode
 
@@ -908,8 +904,7 @@ These endpoints are planned. For an existing database, apply the [barcode path m
   "height": "standard",
   "color": "#000000",
   "frame": "none",
-  "caption": "text",
-  "custom_caption": "Visit our site"
+  "caption": "Scan for menu"
 }
 ```
 
@@ -917,13 +912,12 @@ These endpoints are planned. For an existing database, apply the [barcode path m
 
 | Field            | Required | Nullable | Validation                                                                                |
 | ---------------- | -------- | -------- | ----------------------------------------------------------------------------------------- |
-| `original_url`   | Yes      | No       | Absolute HTTP or HTTPS URL with a host.                                                   |
+| `original_url`   | Yes      | No       | Absolute HTTP or HTTPS URL with a host and no embedded credentials.                       |
 | `title`          | No       | Yes      | Text up to 80 characters.                                                                 |
 | `height`         | No       | No       | `standard` (default), `short`, or `tall`.                                                 |
 | `color`          | No       | No       | Six-digit hex color from the designer palette, with a leading `#`. Defaults to `#000000`. |
-| `frame`          | No       | No       | `none` (default), `border`, or `cat`.                                                     |
-| `caption`        | No       | No       | `none` (default), `text`, `pill`, or `arrow`.                                             |
-| `custom_caption` | No       | Yes      | Text up to 20 characters. A visible caption without custom text uses “Scan me.”           |
+| `frame`          | No       | No       | `none` (default) or `border`.                                                             |
+| `caption`        | No       | Yes      | Up to 200 characters. Omit or send `null` to hide the caption.                            |
 
 Omit optional fields to use their defaults or leave nullable fields unset. Reject unknown fields.
 
@@ -934,15 +928,16 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 ```json
 {
   "barcode_id": 68,
+  "user_id": 3,
   "original_url": "https://example.com/about",
   "barcode_url": "/b/bar456",
+  "barcode_image": null,
   "tracking_code": "bar456",
   "title": "About Us",
   "height": "standard",
   "color": "#000000",
   "frame": "none",
-  "caption": "text",
-  "custom_caption": "Visit our site",
+  "caption": "Scan for menu",
   "scans": 0,
   "is_active": true,
   "expires_at": null,
@@ -958,6 +953,8 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Barcode Creation Notes**
 
+- The authenticated account supplies `user_id`. The optional `barcode_image` reference is `null` until a rendered image is stored. Use `barcode_url` for scans.
+- Save `caption` as the exact text to display with the barcode. For example, `"Scan for menu"` appears as written.
 - Save `barcode_url` as the scan path including the leading slash and prefix, for example `/b/bar456`. Return the stored path and keep the destination in `original_url`.
 - Different barcode records may share the same destination.
 
@@ -1000,6 +997,8 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **Purpose** — Record a scan and send the visitor to the saved destination.
 
 **Endpoint** — `/b/{tracking_code}`. Use the saved `barcode_url` as the entire request path, for example `/b/bar456`.
+
+This public redirect is implemented in `fastapi/loaflink_api/routers/barcode.py`.
 
 **Method** — `GET`
 
@@ -1173,15 +1172,16 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
   "items": [
     {
       "barcode_id": 68,
+      "user_id": 3,
       "original_url": "https://example.com/about",
       "barcode_url": "/b/bar456",
+      "barcode_image": null,
       "tracking_code": "bar456",
       "title": "About Us",
       "height": "standard",
       "color": "#000000",
       "frame": "none",
-      "caption": "text",
-      "custom_caption": "Visit our site",
+      "caption": "Scan for menu",
       "scans": 0,
       "is_active": true,
       "expires_at": null,

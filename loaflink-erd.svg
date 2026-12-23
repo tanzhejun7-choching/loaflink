@@ -80,7 +80,7 @@
   <text x="609" y="148" text-anchor="start" class="">TEXT</text>
   <text x="725" y="148" text-anchor="start" class="key">UK</text>
   <path class="rule" d="M455 156 H765"/>
-  <text x="467" y="174" class="muted" style="font-size:13px"><title>21 columns in total, including 9 editable profile fields</title>18 more columns</text>
+  <text x="467" y="174" class="muted" style="font-size:13px">17 more columns</text>
   <text x="609" y="174" text-anchor="start" class="muted">...</text>
   <text x="725" y="174" text-anchor="start" class="muted">...</text>
   <rect x="25" y="340" width="310" height="236" rx="8" fill="white" stroke="#668DB0"/>

@@ -26,7 +26,6 @@ class Pattern(str, Enum):
 class Corners(str, Enum):
     square = "square"
     round = "round"
-    cat = "cat"
 
 
 class Color(str, Enum):
@@ -40,7 +39,6 @@ class Color(str, Enum):
 class Frame(str, Enum):
     none = "none"
     border = "border"
-    cat = "cat"
 
 
 class Caption(str, Enum):
@@ -87,6 +85,8 @@ class QRcodeRequest(BaseModel):
 
 
 class QRcodeResponse(QRcodeRequest):
+    model_config = ConfigDict(from_attributes=True)
+
     qrcode_id: int
     user_id: int
     qr_code_url: str = Field(
@@ -198,23 +198,9 @@ def create_qrcode(
         )
     ).scalar_one()
 
-    return QRcodeResponse(
-        qrcode_id=qrcode.qrcode_id,
-        user_id=qrcode.user_id,
-        original_url=qrcode.original_url,
-        qr_code_url=qrcode.qr_code_url,
-        tracking_code=qrcode.tracking_code,
-        title=qrcode.title,
-        pattern=qrcode.pattern,
-        corners=qrcode.corners,
-        color=qrcode.color,
-        frame=qrcode.frame,
-        caption=qrcode.caption,
-        scans=scans,
-        is_active=qrcode.is_active,
-        expires_at=qrcode.expires_at,
-        created_at=qrcode.created_at,
-    )
+    response_data = QRcodeResponse.model_validate(qrcode).model_dump()
+    response_data["scans"] = scans
+    return QRcodeResponse(**response_data)
 
 
 # --------------------------------------
@@ -278,7 +264,7 @@ def get_qrcode(
 # --------------------------------------
 # Redirect from a QR code
 # --------------------------------------
-public_router = APIRouter(tags=["Public QR codes"])
+public_router = APIRouter(tags=["Redirect"])
 
 
 @public_router.get(

@@ -82,6 +82,8 @@ class ShortlinkCreate(BaseModel):
 
 
 class ShortlinkResponse(ShortlinkCreate):
+    model_config = ConfigDict(from_attributes=True)
+
     shortlink_id: int
     short_link: str
     short_code: str
@@ -186,20 +188,17 @@ async def create_short_url(user: user_dependency,
         raise HTTPException(status_code=409, detail="Short link conflicts with an existing link")
 
     db.refresh(link)
-    return ShortlinkResponse(
-        original_url=link.original_url,
-        title=link.title,
-        path_style=link.path_style,
-        custom_path=link.custom_path,
-        copy_format=link.copy_format,
-        domain=link.domain,
-        shortlink_id=link.shortlink_id,
-        short_link=link.short_link,
-        # Return the same full public path stored in the short-code registry.
-        short_code=short_code if short_code.startswith("loaflink/") else f"loaflink/{short_code}",
-        created_at=link.created_at,
+    response_data = ShortlinkResponse.model_validate(link).model_dump()
+    # Return the registry's full path and identify the account making this request.
+    response_data.update(
+        short_code=(
+            short_code
+            if short_code.startswith("loaflink/")
+            else f"loaflink/{short_code}"
+        ),
         user_id=str(user.user_id),
     )
+    return ShortlinkResponse(**response_data)
 
 
 # --------------------------------------
@@ -274,7 +273,7 @@ def get_short_url(
 # Redirect from a short link
 # --------------------------------------
 
-public_router = APIRouter(tags=["Public Short Links"])
+public_router = APIRouter(tags=["Redirect"])
 
 @public_router.get("/{short_code:path}")
 async def redirect_short_link(short_code: str, request: Request, db: db_dependency):
