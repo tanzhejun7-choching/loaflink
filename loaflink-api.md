@@ -192,7 +192,25 @@ Match the verified Google identity using `auth_provider = google` and `auth_prov
 
 **Purpose** — End the current client session.
 
-**Client behavior** — On sign-out, clear account credentials and return to the sign-in screen. When the idle deadline is reached, show “You were signed out after 30 minutes of inactivity.”
+**Endpoint** — `/auth/logout`
+
+**Method** — `POST`
+
+**Authentication** — LoafLink account access token in the Authorization header.
+
+**Request body** — None.
+
+**Response**
+
+- `204 No Content` when the request has a valid account access token. The response has no body.
+
+**Errors**
+
+- `401` for a missing or invalid token, or `401` with `detail.code = session_idle_timeout` when the session has reached its inactivity deadline.
+
+**Client behavior** — After sign-out, clear the stored account credentials and return to the sign-in screen. When the idle deadline is reached, clear the credentials in every tab using the session and show “You were signed out after 30 minutes of inactivity.”
+
+**Session revocation** — The server revokes the account session identified by the access token. Further requests using any token for that session are rejected. The client must still clear its locally stored credentials and navigate to sign-in after the `204` response. On an idle timeout response, every tab using the session should clear credentials, show the inactivity message, and navigate to sign-in.
 
 #### 1.4. Record account activity
 
