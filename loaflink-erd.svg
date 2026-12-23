@@ -44,21 +44,21 @@
   <text x="890" y="269" text-anchor="middle" class="edge-label">barcodes.user_id</text>
   <text x="711" y="203" text-anchor="start" class="cardinality">1</text>
   <text x="1051" y="326" text-anchor="start" class="cardinality">0..*</text>
-  <path class="edge" d="M180 524 V640 H520 V690"/>
+  <path class="edge" d="M180 576 V640 H520 V690"/>
   <text x="332" y="595" text-anchor="middle" class="edge-label">short_urls.shortlink_id =</text>
   <text x="332" y="614" text-anchor="middle" class="edge-label">analytics.shortlink_id</text>
-  <text x="191" y="545" text-anchor="start" class="cardinality">0..1</text>
+  <text x="170" y="596" text-anchor="end" class="cardinality">0..1</text>
   <text x="477" y="677" text-anchor="start" class="cardinality">0..*</text>
   <path class="edge" d="M610 550 V690"/>
   <text x="610" y="595" text-anchor="middle" class="edge-label">qrcodes.qrcode_id =</text>
   <text x="610" y="614" text-anchor="middle" class="edge-label">analytics.qrcode_id</text>
   <text x="621" y="571" text-anchor="start" class="cardinality">0..1</text>
   <text x="621" y="677" text-anchor="start" class="cardinality">0..*</text>
-  <path class="edge" d="M1040 524 V640 H700 V690"/>
+  <path class="edge" d="M1040 550 V665 H700 V690"/>
   <text x="890" y="595" text-anchor="middle" class="edge-label">barcodes.barcode_id =</text>
   <text x="890" y="614" text-anchor="middle" class="edge-label">analytics.barcode_id</text>
-  <text x="1051" y="545" text-anchor="start" class="cardinality">0..1</text>
-  <text x="711" y="677" text-anchor="start" class="cardinality">0..*</text>
+  <text x="1051" y="571" text-anchor="start" class="cardinality">0..1</text>
+  <text x="711" y="683" text-anchor="start" class="cardinality">0..*</text>
   <rect x="455" y="24" width="310" height="158" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M463 24 H757 Q765 24 765 32 V52 H455 V32 Q455 24 463 24Z" fill="#2F6496"/>
   <text x="610" y="44" text-anchor="middle" class="title">users</text>
@@ -69,7 +69,7 @@
   <text x="725" y="70" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M455 78 H765"/>
   <text x="467" y="96" text-anchor="start" class="">user_id</text>
-  <text x="609" y="96" text-anchor="start" class="">INTEGER</text>
+  <text x="609" y="96" text-anchor="start" class="">SERIAL</text>
   <text x="725" y="96" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M455 104 H765"/>
   <text x="467" y="122" text-anchor="start" class="">username</text>
@@ -80,20 +80,20 @@
   <text x="609" y="148" text-anchor="start" class="">TEXT</text>
   <text x="725" y="148" text-anchor="start" class="key">UK</text>
   <path class="rule" d="M455 156 H765"/>
-  <text x="467" y="174" text-anchor="start" class="muted">...</text>
+  <text x="467" y="174" class="muted" style="font-size:13px"><title>21 columns in total, including 9 editable profile fields</title>18 more columns</text>
   <text x="609" y="174" text-anchor="start" class="muted">...</text>
   <text x="725" y="174" text-anchor="start" class="muted">...</text>
-  <rect x="25" y="340" width="310" height="208" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="25" y="340" width="310" height="236" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M33 340 H327 Q335 340 335 348 V368 H25 V348 Q25 340 33 340Z" fill="#2F6496"/>
   <text x="180" y="360" text-anchor="middle" class="title">short_urls</text>
-  <path class="rule" d="M167 368 V548"/>
-  <path class="rule" d="M283 368 V548"/>
+  <path class="rule" d="M167 368 V576"/>
+  <path class="rule" d="M283 368 V576"/>
   <text x="37" y="386" text-anchor="start" class="heading">Column name</text>
   <text x="179" y="386" text-anchor="start" class="heading">Data type</text>
   <text x="295" y="386" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M25 394 H335"/>
   <text x="37" y="412" text-anchor="start" class="">shortlink_id</text>
-  <text x="179" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="179" y="412" text-anchor="start" class="">SERIAL</text>
   <text x="295" y="412" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M25 420 H335"/>
   <text x="37" y="438" text-anchor="start" class="" style="font-size:12px">created_by_user_id</text>
@@ -103,15 +103,19 @@
   <text x="37" y="464" text-anchor="start" class="">original_url</text>
   <text x="179" y="464" text-anchor="start" class="">TEXT</text>
   <path class="rule" d="M25 472 H335"/>
-  <text x="37" y="490" text-anchor="start" class="">short_link</text>
-  <text x="179" y="490" text-anchor="start" class="">TEXT</text>
+  <text x="37" y="490"><title>Unique when present, e.g. loaflink/about-us</title>short_code</text>
+  <text x="179" y="490">TEXT</text>
+  <text x="295" y="490" class="key"><title>Partial unique index on non-null codes</title>UK*</text>
   <path class="rule" d="M25 498 H335"/>
-  <text x="37" y="516" text-anchor="start" class="">is_active</text>
-  <text x="179" y="516" text-anchor="start" class="">BOOLEAN</text>
+  <text x="37" y="516"><title>Saved path or URL, e.g. /loaflink/about-us</title>short_link</text>
+  <text x="179" y="516">TEXT</text>
   <path class="rule" d="M25 524 H335"/>
-  <text x="37" y="542" text-anchor="start" class="muted">...</text>
-  <text x="179" y="542" text-anchor="start" class="muted">...</text>
-  <text x="295" y="542" text-anchor="start" class="muted">...</text>
+  <text x="37" y="542">is_active</text>
+  <text x="179" y="542">BOOLEAN</text>
+  <path class="rule" d="M25 550 H335"/>
+  <text x="37" y="568" class="muted">...</text>
+  <text x="179" y="568" class="muted">...</text>
+  <text x="295" y="568" class="muted">...</text>
   <rect x="25" y="190" width="310" height="130" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M33 190 H327 Q335 190 335 198 V218 H25 V198 Q25 190 33 190Z" fill="#2F6496"/>
   <text x="180" y="210" text-anchor="middle" class="title">short_url_users</text>
@@ -141,7 +145,7 @@
   <text x="725" y="386" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M455 394 H765"/>
   <text x="467" y="412" text-anchor="start" class="">qrcode_id</text>
-  <text x="609" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="609" y="412" text-anchor="start" class="">SERIAL</text>
   <text x="725" y="412" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M455 420 H765"/>
   <text x="467" y="438" text-anchor="start" class="">user_id</text>
@@ -163,20 +167,20 @@
   <text x="609" y="542" class="muted">...</text>
   <text x="725" y="542" class="muted">...</text>
   <g aria-label="QR code example" class="muted">
-    <text x="625" y="642" style="font-size:13px">tracking_code = qr123</text>
-    <text x="625" y="660" style="font-size:13px">qr_code_url = /q/qr123</text>
+    <text x="625" y="636" style="font-size:13px">tracking_code = qr123</text>
+    <text x="625" y="654" style="font-size:13px">qr_code_url = /q/qr123</text>
   </g>
-  <rect x="885" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="885" y="340" width="310" height="210" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M893 340 H1187 Q1195 340 1195 348 V368 H885 V348 Q885 340 893 340Z" fill="#2F6496"/>
   <text x="1040" y="360" text-anchor="middle" class="title">barcodes</text>
-  <path class="rule" d="M1027 368 V524"/>
-  <path class="rule" d="M1143 368 V524"/>
+  <path class="rule" d="M1027 368 V550"/>
+  <path class="rule" d="M1143 368 V550"/>
   <text x="897" y="386" text-anchor="start" class="heading">Column name</text>
   <text x="1039" y="386" text-anchor="start" class="heading">Data type</text>
   <text x="1155" y="386" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M885 394 H1195"/>
   <text x="897" y="412" text-anchor="start" class="">barcode_id</text>
-  <text x="1039" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="1039" y="412" text-anchor="start" class="">SERIAL</text>
   <text x="1155" y="412" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M885 420 H1195"/>
   <text x="897" y="438" text-anchor="start" class="">user_id</text>
@@ -186,13 +190,21 @@
   <text x="897" y="464" text-anchor="start" class="">original_url</text>
   <text x="1039" y="464" text-anchor="start" class="">TEXT</text>
   <path class="rule" d="M885 472 H1195"/>
-  <text x="897" y="490" text-anchor="start" class="">tracking_code</text>
+  <text x="897" y="490"><title>Unique tracking code, e.g. bar456</title>tracking_code</text>
   <text x="1039" y="490" text-anchor="start" class="">TEXT</text>
   <text x="1155" y="490" text-anchor="start" class="key">UK</text>
   <path class="rule" d="M885 498 H1195"/>
-  <text x="897" y="516" text-anchor="start" class="muted">...</text>
-  <text x="1039" y="516" text-anchor="start" class="muted">...</text>
-  <text x="1155" y="516" text-anchor="start" class="muted">...</text>
+  <text x="897" y="516"><title>Unique public scan path, e.g. /b/bar456</title>barcode_url</text>
+  <text x="1039" y="516">TEXT</text>
+  <text x="1155" y="516" class="key">UK</text>
+  <path class="rule" d="M885 524 H1195"/>
+  <text x="897" y="542" class="muted">...</text>
+  <text x="1039" y="542" class="muted">...</text>
+  <text x="1155" y="542" class="muted">...</text>
+  <g aria-label="Barcode example" class="muted">
+    <text x="1055" y="636" style="font-size:13px">tracking_code = bar456</text>
+    <text x="1055" y="654" style="font-size:13px">barcode_url = /b/bar456</text>
+  </g>
   <rect x="455" y="690" width="310" height="236" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M463 690 H757 Q765 690 765 698 V718 H455 V698 Q455 690 463 690Z" fill="#2F6496"/>
   <text x="610" y="710" text-anchor="middle" class="title">analytics</text>
@@ -203,7 +215,7 @@
   <text x="725" y="736" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M455 744 H765"/>
   <text x="467" y="762" text-anchor="start" class="">event_id</text>
-  <text x="609" y="762" text-anchor="start" class="">BIGINT</text>
+  <text x="609" y="762" text-anchor="start" class="">BIGSERIAL</text>
   <text x="725" y="762" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M455 770 H765"/>
   <text x="467" y="788" text-anchor="start" class="">shortlink_id</text>
@@ -237,7 +249,7 @@
   <text x="1475" y="386" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M1205 394 H1515"/>
   <text x="1217" y="412" text-anchor="start" class="">grant_id</text>
-  <text x="1359" y="412" text-anchor="start" class="">INTEGER</text>
+  <text x="1359" y="412" text-anchor="start" class="">SERIAL</text>
   <text x="1475" y="412" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M1205 420 H1515"/>
   <text x="1217" y="438" text-anchor="start" class="">user_id</text>
@@ -263,7 +275,7 @@
   <text x="1475" y="736" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M1205 744 H1515"/>
   <text x="1217" y="762" text-anchor="start" class="">token_id</text>
-  <text x="1359" y="762" text-anchor="start" class="">BIGINT</text>
+  <text x="1359" y="762" text-anchor="start" class="">BIGSERIAL</text>
   <text x="1475" y="762" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M1205 770 H1515"/>
   <text x="1217" y="788" text-anchor="start" class="">grant_id</text>

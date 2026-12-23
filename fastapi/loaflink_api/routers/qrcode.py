@@ -1,7 +1,7 @@
-from enum import Enum
-from datetime import datetime, timezone
 import secrets
 import string
+from datetime import datetime, timezone
+from enum import Enum
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Path, Request, status
@@ -58,7 +58,11 @@ class QRcodeRequest(BaseModel):
         description="Absolute HTTP or HTTPS destination URL.",
         examples=["https://example.com/about"],
     )
-    title: str | None = Field(default=None, max_length=80, examples=[None, "About page"])
+    title: str | None = Field(
+        default=None,
+        max_length=80,
+        examples=[None, "About page"],
+    )
     pattern: Pattern = Pattern.square
     corners: Corners = Corners.square
     color: Color = Color.brown
@@ -76,13 +80,19 @@ class QRcodeRequest(BaseModel):
             or parts.username is not None
             or parts.password is not None
         ):
-            raise ValueError("Enter an absolute HTTP or HTTPS URL without embedded credentials")
+            raise ValueError(
+                "Enter an absolute HTTP or HTTPS URL without embedded credentials"
+            )
         return value
+
 
 class QRcodeResponse(QRcodeRequest):
     qrcode_id: int
     user_id: int
-    qr_code_url: str = Field(description="Saved public scan path.", examples=["/q/qr123"])
+    qr_code_url: str = Field(
+        description="Saved public scan path.",
+        examples=["/q/qr123"],
+    )
     tracking_code: str = Field(..., max_length=64, examples=["qr123"])
     scans: int = Field(default=0, ge=0)
     is_active: bool
@@ -93,25 +103,38 @@ class QRcodeResponse(QRcodeRequest):
 # --------------------------------------
 # Create a QR code
 # --------------------------------------
-@router.post("/create", response_model=QRcodeResponse, status_code=status.HTTP_201_CREATED)
-async def create_qrcode(
+@router.post(
+    "/create",
+    response_model=QRcodeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_qrcode(
     request: QRcodeRequest,
     user: user_dependency,
     db: db_dependency,
-):
+) -> QRcodeResponse:
     """Create a QR code or reuse the user's identical active configuration."""
+
     # Confirm the authenticated account still exists before creating the resource.
     existing_user = db.execute(
-        select(Users).where(Users.user_id == user.user_id)
+        select(Users)
+        .where(
+            Users.user_id == user.user_id,
+        )
     ).scalar_one_or_none()
+
     if existing_user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
 
     title = request.title.strip() if request.title else None
 
     # Reuse the newest matching code that can still redirect visitors.
     qrcode = db.execute(
-        select(QRcodes).where(
+        select(QRcodes)
+        .where(
             QRcodes.user_id == user.user_id,
             QRcodes.original_url == request.original_url,
             QRcodes.title == title,
@@ -121,8 +144,13 @@ async def create_qrcode(
             QRcodes.frame == request.frame.value,
             QRcodes.caption == request.caption.value,
             QRcodes.is_active.is_(True),
-            or_(QRcodes.expires_at.is_(None), QRcodes.expires_at > func.now()),
-        ).order_by(QRcodes.qrcode_id.desc()).limit(1)
+            or_(
+                QRcodes.expires_at.is_(None),
+                QRcodes.expires_at > func.now(),
+            ),
+        )
+        .order_by(QRcodes.qrcode_id.desc())
+        .limit(1)
     ).scalar_one_or_none()
 
     if qrcode is None:
@@ -131,12 +159,19 @@ async def create_qrcode(
         for _ in range(10):
             tracking_code = "".join(secrets.choice(alphabet) for _ in range(7))
             taken = db.execute(
-                select(QRcodes.qrcode_id).where(QRcodes.tracking_code == tracking_code)
+                select(QRcodes.qrcode_id)
+                .where(
+                    QRcodes.tracking_code == tracking_code,
+                )
             ).scalar_one_or_none()
+
             if taken is None:
                 break
         else:
-            raise HTTPException(status_code=503, detail="Could not allocate a tracking code")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Could not allocate a tracking code",
+            )
 
         qrcode = QRcodes(
             user_id=user.user_id,
@@ -156,7 +191,8 @@ async def create_qrcode(
 
     # A reused QR code may already have scans.
     scans = db.execute(
-        select(func.count(Analytics.event_id)).where(
+        select(func.count(Analytics.event_id))
+        .where(
             Analytics.qrcode_id == qrcode.qrcode_id,
             Analytics.event_type == "scan",
         )
@@ -184,26 +220,37 @@ async def create_qrcode(
 # --------------------------------------
 # Get a QR code
 # --------------------------------------
-@router.get("/{qrcode_id}", response_model=QRcodeResponse)
-async def get_qrcode(
+@router.get(
+    "/{qrcode_id}",
+    response_model=QRcodeResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_qrcode(
     user: user_dependency,
     db: db_dependency,
-    qrcode_id: int = Path(..., ge=1),
-):
+    qrcode_id: int = Path(ge=1),
+) -> QRcodeResponse:
     """Return one QR code owned by the authenticated user."""
+
     # Filter by both ID and owner so users cannot read another account's QR code.
     qrcode = db.execute(
-        select(QRcodes).where(
+        select(QRcodes)
+        .where(
             QRcodes.qrcode_id == qrcode_id,
             QRcodes.user_id == user.user_id,
         )
     ).scalar_one_or_none()
+
     if qrcode is None:
-        raise HTTPException(status_code=404, detail="QR code not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="QR code not found",
+        )
 
     # Read the saved tracking path and count all scans for this QR code.
     scans = db.execute(
-        select(func.count(Analytics.event_id)).where(
+        select(func.count(Analytics.event_id))
+        .where(
             Analytics.qrcode_id == qrcode.qrcode_id,
             Analytics.event_type == "scan",
         )
@@ -238,34 +285,39 @@ public_router = APIRouter(tags=["Public QR codes"])
     QR_CODE_PATH,
     response_class=RedirectResponse,
     status_code=status.HTTP_302_FOUND,
-    responses={
-        302: {"description": "Redirect to the saved destination", "headers": {
-            "Location": {"schema": {"type": "string", "format": "uri"}}
-        }},
-        404: {"description": "Unknown QR code path"},
-        410: {"description": "Inactive or expired QR code"},
-    },
 )
 def redirect_qrcode(
     request: Request,
     db: db_dependency,
-    tracking_code: str = Path(
-        description="For /q/qr123 enter only qr123. Open the saved qr_code_url directly in a browser.",
-        examples=["qr123"],
-    ),
+    tracking_code: str = Path(examples=["qr123"]),
 ) -> RedirectResponse:
-    """Record one scan and redirect the visitor without requiring sign-in."""
-    # Match the stored path without the host or query string.
+    """Record a scan and redirect to the destination. For /q/qr123, enter only qr123."""
+
     path = QR_CODE_PATH.format(tracking_code=tracking_code)
-    qrcode = db.scalar(select(QRcodes).where(QRcodes.qr_code_url == path))
+    qrcode = db.execute(
+        select(QRcodes)
+        .where(
+            QRcodes.qr_code_url == path,
+        )
+    ).scalar_one_or_none()
+
     if qrcode is None:
-        raise HTTPException(status_code=404, detail="QR code not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="QR code not found",
+        )
 
-    now = datetime.now(timezone.utc)
-    if not qrcode.is_active or (qrcode.expires_at is not None and qrcode.expires_at <= now):
-        raise HTTPException(status_code=410, detail="QR code is inactive or expired")
+    expired = (
+        qrcode.expires_at is not None
+        and qrcode.expires_at <= datetime.now(timezone.utc)
+    )
+    if not qrcode.is_active or expired:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="QR code is inactive or expired",
+        )
 
-    # Only store the referring host. Malformed optional metadata must not block a scan.
+    # Ignore malformed referrers and store only the hostname.
     try:
         referrer = urlsplit(request.headers.get("referer", "")).hostname
     except ValueError:
@@ -276,6 +328,13 @@ def redirect_qrcode(
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
-    db.add(Analytics(qrcode_id=qrcode.qrcode_id, event_type="scan", referrer=referrer))
+
+    db.add(
+        Analytics(
+            qrcode_id=qrcode.qrcode_id,
+            event_type="scan",
+            referrer=referrer,
+        )
+    )
     db.commit()
     return response

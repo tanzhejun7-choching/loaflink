@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document defines the proposed FastAPI contract for the current LoafLink UI. It covers accounts, short links, QR codes, barcodes, My Loaves, Analytics, Bulk upload, and Integrations. The frontend currently runs in preview mode. The endpoints below are proposed.
+This document defines the proposed FastAPI contract for the current LoafLink UI. It covers accounts, short links, QR codes, barcodes, My Loaves, Analytics, Bulk upload, and Integrations. The frontend currently runs in preview mode. Sections 3 and 4 document the current short link and QR routes alongside planned features. Section 5 describes the planned barcode routes.
 
 The [database schema](./loaflink-database-schema.md) describes the underlying tables.
 
@@ -11,13 +11,13 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 | Method   | Use in LoafLink                                                                    | Example                          |
 | -------- | ---------------------------------------------------------------------------------- | -------------------------------- |
 | `GET`    | Read data or open a public redirect                                                | `GET /api/users/my-profile`      |
-| `POST`   | Create a resource or submit an operation such as signing in or processing a batch  | `POST /api/short-links`          |
+| `POST`   | Create a resource or submit an operation such as signing in or processing a batch  | `POST /short-links/create`      |
 | `PUT`    | Replace the complete writable representation of an existing resource or its status | `PUT /api/short-links/42/status` |
 | `DELETE` | Permanently delete an item or disconnect an integration                            | `DELETE /api/short-links/42`     |
 
 ### Request and Response Conventions
 
-- **Paths.** Prefix application endpoints with `/api`. Public redirects use the same origin and sit outside that prefix, for example `https://loaf.example/abc123`. Management routes use internal record IDs and public redirects use public codes.
+- **Paths.** Use the paths in sections 3–5 directly on the local FastAPI server when those routes are available. The proposed deployment prefixes management endpoints with `/api`. Public redirects use paths such as `/loaflink/about-us`, `/q/qr123` and `/b/bar456` without this prefix. Management routes use internal record IDs and public redirects use public codes.
 - **Authentication.** Follow each endpoint’s **Authentication** field. Send tokens as `Authorization: Bearer <token>`. App tokens work on endpoints that explicitly accept them and require the listed scopes. The credential identifies the account. Public redirects are open to visitors.
 - **Request format.** Each endpoint specifies its path parameters, query parameters, and body. Use `application/json` for JSON, `multipart/form-data` for files, and `application/x-www-form-urlencoded` for OAuth token forms.
 - **Dates and times.** Analytics date filters use `YYYY-MM-DD` in UTC. Timestamps include a time zone.
@@ -367,6 +367,8 @@ Send the link only to the verified email on an eligible password account. Accoun
 
 ### 2. Users
 
+The [users table](loaflink-database-schema.md#table-users) stores 21 columns. The profile API returns three read-only identifiers and nine editable fields. The [full ER diagram](loaflink-erd-full.svg) highlights the editable fields in green.
+
 #### 2.1. Register a local account
 
 **Purpose** — Create a LoafLink account using a username and password.
@@ -388,21 +390,22 @@ Send the link only to the verified email on an eligible password account. Accoun
 
 **Validation rules**
 
-Username and password are required.
+Username and password are required. Email and the nine [editable profile fields](#23-update-my-profile) are optional at registration. Registration limits `bio` and `website` to 200 characters each and `location` to 100 characters.
 
-| Field      | Rule                                                                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `username` | Reject empty values, values made up entirely of whitespace, and leading or trailing whitespace. For example, `alex` is valid and `" alex"` is invalid. |
-| `password` | Require at least 8 characters.                                                                                                                         |
+| Field | Rule |
+| --- | --- |
+| `username` | 3–50 characters. |
+| `password` | 8–72 characters and at most 72 UTF-8 bytes. |
+| `email` | A valid email address, if provided. |
 
 **Response**
 
-- `201 Created` with an empty response body.
+- `201 Created` with `{"message": "User alex registered successfully"}` for the example above.
 
 **Errors**
 
-- `409` for an existing username.
-- `422` for missing or invalid fields, with field-level details in `error.fields`.
+- `409` for an existing username or email.
+- `422` for missing or invalid fields.
 
 #### 2.2. Get my profile
 
@@ -423,11 +426,7 @@ Username and password are required.
   "user_id": 42,
   "username": "alex",
   "email": "alex@example.com",
-  "is_verified": false,
-  "created_at": "2026-11-29T14:30:00Z",
   "display_name": "Alex Chen",
-  "profile_picture": "https://example.com/avatar.png",
-  "pronouns": null,
   "first_name": "Alex",
   "last_name": "Chen",
   "birthday": null,
@@ -435,14 +434,14 @@ Username and password are required.
   "bio": null,
   "phone_number": null,
   "website": null,
-  "location": null,
-  "updated_at": "2026-11-29T14:30:00Z"
+  "location": null
 }
 ```
 
 **Errors**
 
 - `401` if credentials are invalid or expired.
+- `404` if the account is missing.
 
 #### 2.3. Update my profile
 
@@ -461,11 +460,9 @@ Username and password are required.
   "display_name": "Alex Chen",
   "first_name": "Alex",
   "last_name": "Chen",
-  "pronouns": null,
   "nationality": null,
   "bio": "I collect useful links.",
   "birthday": null,
-  "profile_picture": "https://example.com/avatar.png",
   "website": null,
   "phone_number": null,
   "location": null
@@ -474,28 +471,25 @@ Username and password are required.
 
 **Validation rules**
 
-Send all fields in the table. Each field is required in the JSON object and accepts `null`. Send the current value for each field you want to keep, or `null` to clear it. A complete request with every field set to `null` clears the editable profile. If the submitted values match the saved profile, return `200 OK` with the current profile and keep `updated_at` as is.
+Send all nine fields in the table. Each field is required in the JSON object and accepts `null`. Send the current value for each field you want to keep, or `null` to clear it. A complete request with every field set to `null` clears the editable profile.
 
-| Field             | Nullable | Validation when a value is provided                                                                                |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
-| `display_name`    | Yes      | Text, up to 80 characters.                                                                                         |
-| `first_name`      | Yes      | Text, up to 50 characters.                                                                                         |
-| `last_name`       | Yes      | Text, up to 50 characters.                                                                                         |
-| `pronouns`        | Yes      | Text, up to 40 characters.                                                                                         |
-| `nationality`     | Yes      | Text, up to 80 characters.                                                                                         |
-| `bio`             | Yes      | Text, up to 500 characters.                                                                                        |
-| `birthday`        | Yes      | A real calendar date in `YYYY-MM-DD` format, on or before today.                                                   |
-| `profile_picture` | Yes      | An absolute HTTP or HTTPS URL with a host.                                                                         |
-| `website`         | Yes      | An absolute HTTP or HTTPS URL with a host, up to 255 characters.                                                   |
-| `phone_number`    | Yes      | A phone number string of up to 15 characters, for example `+14165550100`. Use digits with an optional leading `+`. |
-| `location`        | Yes      | Text, up to 120 characters.                                                                                        |
+| Field          | Nullable | Validation when a value is provided                    |
+| -------------- | -------- | ------------------------------------------------------ |
+| `display_name` | Yes      | Text, up to 80 characters.                             |
+| `first_name`   | Yes      | Text, up to 50 characters.                             |
+| `last_name`    | Yes      | Text, up to 50 characters.                             |
+| `nationality`  | Yes      | Text, up to 80 characters.                             |
+| `bio`          | Yes      | Text, up to 500 characters.                            |
+| `birthday`     | Yes      | A calendar date in `YYYY-MM-DD` format.                |
+| `website`      | Yes      | Text, up to 255 characters.                            |
+| `phone_number` | Yes      | Text, up to 15 characters, for example `+14165550100`. |
+| `location`     | Yes      | Text, up to 120 characters.                            |
 
 **Profile Update Notes**
 
-- **Clearing fields.** Empty and whitespace-only strings are rejected. Send `null` to clear a field.
+- **Clearing fields.** Send `null` to clear a field.
 - **Account identifiers.** `user_id` is permanent. `username` and `email` are read-only after registration in this version. Sending any of these fields or an unknown field returns `422`. To change the name shown on the profile, update `display_name`.
 - **Password changes.** Use the Authentication endpoints to change or reset a password.
-- **Profile history.** When a value changes, the API saves the latest profile and updates `updated_at`. It stores only the current values.
 
 **Response**
 
@@ -506,11 +500,7 @@ Send all fields in the table. Each field is required in the JSON object and acce
   "user_id": 42,
   "username": "alex",
   "email": "alex@example.com",
-  "is_verified": false,
-  "created_at": "2026-11-29T14:30:00Z",
   "display_name": "Alex Chen",
-  "profile_picture": "https://example.com/avatar.png",
-  "pronouns": null,
   "first_name": "Alex",
   "last_name": "Chen",
   "birthday": null,
@@ -518,15 +508,15 @@ Send all fields in the table. Each field is required in the JSON object and acce
   "bio": "I collect useful links.",
   "phone_number": null,
   "website": null,
-  "location": null,
-  "updated_at": "2026-11-30T15:00:00Z"
+  "location": null
 }
 ```
 
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `422` for a missing, unknown, or read-only field, or a value that fails validation. Field-level errors appear in `error.fields`.
+- `404` if the account is missing.
+- `422` for a missing, unknown, or read-only field, or a value that fails validation.
 
 ---
 
@@ -534,23 +524,24 @@ Send all fields in the table. Each field is required in the JSON object and acce
 
 #### 3.1. Create or reuse a short link
 
-**Purpose** — Create a short link or reuse the owner’s existing automatic link. For a new link without a title, try to read the destination page’s title.
+**Purpose** — Create a short link or associate an existing matching link with the signed-in account.
 
-**Design assumption** — The crawler reads one public page for its title. It does not certify that a URL is safe or reachable. LoafLink generates and reserves the short code.
-
-**Endpoint** — `/short-links`
+**Endpoint** — `/short-links/create`
 
 **Method** — `POST`
 
-**Authentication** — LoafLink account access token or an app access token with `short_links:create`. Resolve the resource owner from the credential.
+**Authentication** — LoafLink account access token. App access through `short_links:create` is planned.
 
-**Request body** — Example using the destination page’s title.
+**Request body**
 
 ```json
 {
   "original_url": "https://example.com/about",
-  "path_style": "title",
-  "copy_format": "title-link"
+  "title": "About Us",
+  "path_style": "custom",
+  "custom_path": "about-us",
+  "copy_format": "title-link",
+  "domain": null
 }
 ```
 
@@ -558,33 +549,33 @@ Send all fields in the table. Each field is required in the JSON object and acce
 
 | Field          | Required         | Nullable              | Validation                                                                                               |
 | -------------- | ---------------- | --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `original_url` | Yes              | No                    | Absolute HTTP or HTTPS URL with a host.                                                                  |
-| `title`        | No               | Yes                   | Supply 1–80 characters after trimming, or omit the field or send `null` to request a page title.         |
+| `original_url` | Yes              | No                    | Absolute HTTP or HTTPS URL with a host and no embedded credentials.                                      |
+| `title`        | No               | Yes                   | Up to 64 characters on creation. Defaults to `null`.                                                     |
 | `path_style`   | No               | No                    | `automatic` (default), `title`, `destination`, or `custom`.                                              |
 | `custom_path`  | In `custom` mode | Outside `custom` mode | In `custom` mode, supply a non-blank ending up to 64 characters. In other modes, omit it or send `null`. |
 | `copy_format`  | No               | No                    | `link` (default) or `title-link`.                                                                        |
-| `domain`       | No               | Yes                   | Hostname up to 253 characters. The public URL uses the configured origin.                                |
+| `domain`       | No               | Yes                   | Optional hostname up to 253 characters. Omit it for a relative path.                                     |
 
 Reject unknown fields. A request containing only `original_url` uses automatic mode.
 
 **How LoafLink creates the link**
 
-1. Trim surrounding whitespace from `original_url`. In automatic mode, look up the exact trimmed URL globally. If found, associate the current user with that saved link and return it without fetching the page or changing its settings.
-2. For a new link, keep the user’s title if supplied. Otherwise, try the page title lookup below. Keep the original destination URL unchanged.
-3. Choose an ending using the table below. Save the link and reserve its code together in one database transaction.
+1. Trim the destination and look for an active link. Automatic links match by exact destination and automatic style across all accounts. Other styles also require the same domain, style, custom path, title and copy format.
+2. For a new link, choose an ending and prefix it with `loaflink/`. Save the full code in both `short_urls.short_code` and `short_codes.short_code`. Save the public path or URL in `short_urls.short_link`.
+3. For both creation and reuse, ensure the caller has a row in `short_url_users`. Accounts that share a link also share its click history.
 
-| Path style    | How to choose the ending                                                                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `automatic`   | Generate a unique short code, even when a page title is available.                                                                                                                    |
-| `title`       | Turn the saved title into a URL-friendly ending. For example, `About Us` becomes `about-us`. If no usable title is available, generate a short code and keep `path_style` as `title`. |
-| `destination` | Derive the ending from the original URL’s host or path.                                                                                                                               |
-| `custom`      | Use the exact requested ending. Return `409` if it is reserved, active or retired.                                                                                                    |
+| Path style | How to choose the ending |
+|---|---|
+| `automatic` | Generate seven lowercase letters or digits. |
+| `title` | Derive a slug from the submitted title, for example `About Us` becomes `about-us`. |
+| `destination` | Use the first hostname label after removing `www.`. |
+| `custom` | Use the trimmed `custom_path`. |
 
-Retry generated endings on collision. Never reassign a retired code.
+Title and destination styles fall back to a random ending if the slug is empty. The registry limits the full code to 64 characters, leaving 55 characters after `loaflink/` even though the request accepts a 64-character custom ending.
 
-**Shared links** — Automatic links are shared globally by exact `original_url`. Customized links are reused globally only when `original_url`, `domain`, `path_style`, `custom_path`, `title`, and `copy_format` all match. Every account that creates or reuses a link is associated with it in `short_url_users`, so the link appears in that account’s My Loaves list. Analytics remain attached to the shared link and therefore show combined clicks.
+**Planned page title lookup**
 
-**Page title lookup**
+The current route uses the submitted title. The following rules apply to a future lookup when a title is omitted.
 
 - Fetch only public HTTP(S) destinations on standard ports. Reject embedded credentials for fetching. Check all resolved IPv4 and IPv6 addresses and connect only to a validated public address. Block internal, loopback, link-local and cloud metadata addresses.
 - Disable automatic redirects. Follow at most three redirects manually, repeating the same checks before each connection. Never forward user credentials or cookies.
@@ -592,44 +583,37 @@ Retry generated endings on collision. Never reassign a retired code.
 - On a successful HTML response, prefer `og:title`, then HTML `<title>`. Collapse whitespace and store at most 80 characters as plain text.
 - If fetching is blocked, times out, fails or yields no title, save `title: null` and continue. For `title-link`, copy just the link when no title is available.
 
-**Example** — Suppose the page contains `<title>About Us</title>` and the ending `about-us` is available.
-
 **Response**
 
-- `201 Created` for a new link.
-- `200 OK` with `reused: true` when an automatic link is reused.
+- `201 Created` for both new and reused links. The response identifies the current caller.
 
 ```json
 {
   "shortlink_id": 42,
+  "user_id": "3",
   "original_url": "https://example.com/about",
-  "short_link_url": "https://loaf.example/about-us",
-  "short_code": "about-us",
+  "short_link": "/loaflink/about-us",
+  "short_code": "loaflink/about-us",
+  "domain": null,
   "title": "About Us",
-  "path_style": "title",
-  "custom_path": null,
+  "path_style": "custom",
+  "custom_path": "about-us",
   "copy_format": "title-link",
-  "clicks": 0,
-  "is_active": true,
-  "expires_at": null,
-  "created_at": "2026-11-29T14:30:00Z",
-  "reused": false
+  "created_at": "2026-11-29T14:30:00Z"
 }
 ```
 
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `403` if the app lacks the creation scope.
-- `409` if the requested ending is already in use.
+- `404` if the account is missing.
+- `409` if the reused link has no current code or a conflict is detected at commit.
 - `422` for missing or invalid fields, or incompatible options.
 
 **Short Link Creation Notes**
 
-- If two automatic requests race for the same owner and URL, return the winning record with its original settings and click count. The second request returns `200` with `reused: true`.
-- Read the current `short_code` from the short code registry and combine it with the configured origin to build `short_link_url`.
-- Creating custom links with different available endings gives each link its own `shortlink_id`, even for the same `original_url`. A current or retired ending already in the registry returns `409`.
-- To change the ending of an existing link, use the update endpoint in section 3.3. It keeps the same `shortlink_id` and click history, and retires the previous code.
+- Without a domain, `short_link` is a relative path. With `domain = "go.example.com"`, a new link returns `https://go.example.com/loaflink/about-us`. Reuse keeps the saved address.
+- A different available custom ending creates a separate record for the same destination. Editing a shared link in place is pending.
 
 **Read a saved short link**
 
@@ -645,7 +629,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Authentication** — None.
 
-**Path parameter** — `short_code` is the public code in the address.
+**Path parameter** — Enter `loaflink/about-us` in Swagger’s `short_code` field. In a browser, open `http://127.0.0.1:8000/loaflink/about-us` for this example.
 
 **Response**
 
@@ -655,15 +639,17 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Errors**
 
-- `404` for an unknown code.
-- `410` for a retired short code or an inactive or expired resource.
+- `404` when no current code matches, including retired codes. The pending update proposal in section 3.3 would return `410` for retired codes.
+- `410` for an inactive or expired link.
 
 **Redirect Notes**
 
-- The route uses the public origin. Reserve system paths when assigning short codes.
+- The route accepts slashes in `short_code`. It looks up a current reservation in `short_codes` and also accepts legacy records stored without the `loaflink/` prefix.
 - Insert one analytics event for the successful redirect.
 
 #### 3.3. Update a custom short link
+
+**Pending** — Editing a shared link could affect all associated accounts. The following proposal is not available in the current router.
 
 **Purpose** — Replace an existing custom short link’s editable settings and keep its click history.
 
@@ -703,8 +689,8 @@ Send all three fields in the table. Submit the current value for each setting yo
 {
   "shortlink_id": 42,
   "original_url": "https://example.com/about",
-  "short_link_url": "https://loaf.example/efg",
-  "short_code": "efg",
+  "short_link": "/loaflink/efg",
+  "short_code": "loaflink/efg",
   "title": "About Us",
   "copy_format": "title-link",
   "path_style": "custom",
@@ -779,7 +765,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 ```json
 {
   "qrcode_id": 57,
-  "user_id": 42,
+  "user_id": 3,
   "original_url": "https://example.com/about",
   "qr_code_url": "/q/qr123",
   "tracking_code": "qr123",
@@ -799,6 +785,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **Errors**
 
 - `401` if credentials are invalid or expired.
+- `404` if the account is missing.
 - `422` for missing or invalid fields or unsupported design values.
 - `503` if the server cannot allocate a unique tracking code after ten attempts.
 
@@ -900,6 +887,8 @@ curl -i http://127.0.0.1:8000/q/qr123
 
 ### 5. Barcode Endpoints
 
+These endpoints are planned. For an existing database, apply the [barcode path migration](./fastapi/migrations/2026_12_23_add_barcode_url.sql) to add and populate `barcodes.barcode_url`.
+
 #### 5.1. Create a barcode
 
 **Purpose** — Create a saved Code 128 barcode and assign its tracking address.
@@ -946,7 +935,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 {
   "barcode_id": 68,
   "original_url": "https://example.com/about",
-  "barcode_url": "https://loaf.example/b/bar456",
+  "barcode_url": "/b/bar456",
   "tracking_code": "bar456",
   "title": "About Us",
   "height": "standard",
@@ -969,7 +958,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Barcode Creation Notes**
 
-- The server encodes the public tracking address (`barcode_url`) in the image and saves the destination as `original_url`.
+- Save `barcode_url` as the scan path including the leading slash and prefix, for example `/b/bar456`. Return the stored path and keep the destination in `original_url`.
 - Different barcode records may share the same destination.
 
 #### 5.2. Get a barcode image
@@ -1003,19 +992,20 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Image Rendering Notes**
 
+- Resolve the saved `barcode_url` against the public host and encode the absolute URL in the image, for example `https://loaf.example/b/bar456`.
 - A scan is recorded when the public tracking address is opened and the redirect succeeds.
 
 #### 5.3. Redirect from a barcode
 
 **Purpose** — Record a scan and send the visitor to the saved destination.
 
-**Endpoint** — `/b/{tracking_code}`
+**Endpoint** — `/b/{tracking_code}`. Use the saved `barcode_url` as the entire request path, for example `/b/bar456`.
 
 **Method** — `GET`
 
 **Authentication** — None.
 
-**Path parameter** — `tracking_code` is the public code in the barcode address. For example, scanning the barcode from section 5.1 opens `https://loaf.example/b/bar456`, where `bar456` identifies the saved record.
+**Path parameter** — For the saved `barcode_url` of `/b/bar456`, enter only `bar456` in Swagger's `tracking_code` field.
 
 **Response**
 
@@ -1030,8 +1020,8 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Redirect Notes**
 
-- The public `/b/` route looks up the barcode by `tracking_code` and redirects to the `original_url` saved in section 5.1. In the example, the visitor lands at `https://example.com/about`.
-- Insert one analytics event for the successful redirect.
+- Match the request path `/b/bar456` against `barcodes.barcode_url`, excluding the host and query parameters. Redirect to the saved `original_url`, here `https://example.com/about`.
+- Record one `scan` event in `analytics` with the matching `barcode_id` for each successful redirect. Missing, inactive and expired records add no event.
 
 ---
 
@@ -1069,8 +1059,8 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
     {
       "shortlink_id": 42,
       "original_url": "https://example.com/about",
-      "short_link_url": "https://loaf.example/about-us",
-      "short_code": "about-us",
+      "short_link": "/loaflink/about-us",
+      "short_code": "loaflink/about-us",
       "title": "About Us",
       "path_style": "custom",
       "custom_path": "about-us",
@@ -1184,7 +1174,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
     {
       "barcode_id": 68,
       "original_url": "https://example.com/about",
-      "barcode_url": "https://loaf.example/b/bar456",
+      "barcode_url": "/b/bar456",
       "tracking_code": "bar456",
       "title": "About Us",
       "height": "standard",
@@ -1209,7 +1199,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **List Notes**
 
 - Use the internal record ID as a tie-breaker for stable pagination.
-- `barcode_url` is the public address under `/b/{tracking_code}`. Its tracking code is unique among barcodes. The UI labels `title` as **Barcode name**.
+- `barcode_url` is the saved path `/b/{tracking_code}`. Its tracking code is unique among barcodes. The UI labels `title` as **Barcode name**.
 
 #### 6.4. Get a saved resource
 
@@ -1878,7 +1868,7 @@ Validate the request envelope before queuing the job. During processing, revalid
       "original_url": "https://example.com/about",
       "status": "created",
       "output_item_id": 42,
-      "output_url": "https://loaf.example/abc123"
+      "output_url": "https://loaf.example/loaflink/about-us"
     },
     {
       "row": 3,
@@ -1899,7 +1889,7 @@ Validate the request envelope before queuing the job. During processing, revalid
 
 - A submitted batch has one job record and one row record per input entry. Use `job_id` to list its rows and the returned `row` number to match each result to its input.
 - The database keeps the original URL and per-row settings together in `row_input`. The row list returns `original_url` directly for display.
-- A row’s `output_item_id` identifies the created or reused item. Read it as a `shortlink_id`, `qrcode_id`, or `barcode_id` according to the job’s `output_type`. The row also stores the public URL returned at processing time.
+- A row’s `output_item_id` identifies the created or reused item. Read it as a `shortlink_id`, `qrcode_id`, or `barcode_id` according to the job’s `output_type`. Store the public URL in `output_url` at processing time. Resolve relative `short_link`, `qr_code_url` or `barcode_url` paths against the public host once. Preserve absolute URLs.
 
 - Store the job and row state in the existing database using `bulk_jobs` and `bulk_upload_rows`. Store generated resources in the Short Links, QR Codes, and Barcodes tables.
 - Process rows using the single-resource creation rules. Commit each successful resource and its row result together so a worker retry cannot create a duplicate for the same job row. A failed row leaves other results intact.

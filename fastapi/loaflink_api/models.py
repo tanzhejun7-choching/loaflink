@@ -34,9 +34,7 @@ class Users(Base):
     # External identity, such as Google and its subject ID.
     auth_provider = Column(Text)
     auth_provider_id = Column(Text)
-    profile_picture = Column(Text)
     display_name = Column(Text)
-    pronouns = Column(Text)
     first_name = Column(Text)
     last_name = Column(Text)
     birthday = Column(Date)
@@ -149,6 +147,9 @@ class Barcodes(Base):
     user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     original_url = Column(Text, nullable=False)
     tracking_code = Column(Text, nullable=False, unique=True)
+    barcode_url = Column(
+        Text, nullable=False, unique=True, comment="Public scan path including /b/, e.g. /b/bar456"
+    )
     title = Column(Text)
     height = Column(Text, nullable=False, server_default=text("'standard'"))
     color = Column(Text, nullable=False, server_default=text("'#000000'"))

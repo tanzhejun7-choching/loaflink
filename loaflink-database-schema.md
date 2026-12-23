@@ -1,12 +1,33 @@
 # LoafLink Database Schema
 
-This document proposes a PostgreSQL schema for LoafLink’s current frontend design. It covers accounts, short links, QR codes, barcodes, My Loaves, Analytics, Bulk Upload, and Integrations. The frontend currently runs in preview mode. The SQL below is a design for the backend phase.
+This reference describes the [PostgreSQL schema](loaflink-schema.sql) and how the current [short link](fastapi/loaflink_api/routers/shorturl.py) and [QR code](fastapi/loaflink_api/routers/qrcode.py) routes use it. The [API documentation](loaflink-api.md) also covers planned features.
+
+## Short links, QR codes and barcodes at a glance
+
+Use an internal ID to read a saved record while signed in. Open the saved public path to visit its destination. Only a successful redirect adds an event.
+
+| Operation | Example request | Database lookup or write | Analytics |
+|---|---|---|---|
+| Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and its current `short_codes` entry. Ensure the caller has a `short_url_users` row. | No click |
+| Read a short link | `GET /short-links/42` | Match `shortlink_id = 42` and the caller’s association. | Read shared `clicks` |
+| Follow a short link | `GET /loaflink/about-us` | Find the current `short_codes.short_code = 'loaflink/about-us'` and its destination. | One `click` for link 42 |
+| Create or reuse a QR code | `POST /qr-codes/create` | Find a matching usable record for the caller or insert into `qrcodes`. | Read `scans` |
+| Read a QR code | `GET /qr-codes/57` | Match `qrcode_id = 57` and the caller’s `user_id`. | Read `scans` |
+| Open a QR code | `GET /q/qr123` | Find `qrcodes.qr_code_url = '/q/qr123'`. | One `scan` for QR code 57 |
+| Create a barcode (planned) | `POST /barcodes` | Save `tracking_code = 'bar456'` and `barcode_url = '/b/bar456'` in `barcodes`. | No scan |
+| Open a barcode (planned) | `GET /b/bar456` | Find `barcodes.barcode_url = '/b/bar456'`. | One `scan` for barcode 68 |
+
+**Swagger examples**
+
+For the two detail routes, enter `42` or `57` in the ID field. For the short link redirect, enter `loaflink/about-us` in `short_code`. For the QR redirect, enter `qr123` in `tracking_code` because the route supplies `/q/`. Replace these examples with values from your creation response.
+
+[Short link storage](#table-short_urls) · [Account associations](#table-short_url_users) · [Code reservations](#table-short_codes) · [QR storage and migration](#table-qrcodes) · [Barcode storage and migration](#table-barcodes) · [Analytics](#table-analytics)
 
 ## Entity Relationship Diagram
 
 ![LoafLink entity relationship diagram](loaflink-erd.svg)
 
-The `...` row indicates additional columns shown in the [full ER diagram](loaflink-erd-full.svg). Each QR code and barcode has one owner. Short links can be shared through `short_url_users`. Each resource can have zero or more events. In `analytics`, each resource foreign key is individually optional, and `analytics_one_resource_check` requires exactly one of the three to be set on each row.
+The `...` row indicates additional columns shown in the [full ER diagram](loaflink-erd-full.svg). The `UK*` marker on `short_urls.short_code` means the unique index covers non-null codes. Each QR code and barcode has one owner. Short links can be shared through `short_url_users`. Each resource can have zero or more events. In `analytics`, each resource foreign key is individually optional, and `analytics_one_resource_check` requires exactly one of the three to be set on each row.
 
 Each app grant belongs to one user. A grant can have multiple tokens over its lifetime. Users also own website sessions and bulk jobs. Password reset fields are part of `users`. Each bulk job has one or more source rows. Short code reservations can outlive a short link.
 
@@ -18,6 +39,10 @@ Each app grant belongs to one user. A grant can have multiple tokens over its li
 
 **Purpose** — Stores LoafLink accounts, including sign-in details, profiles, preferences, and the current password reset credential.
 
+The [full ER diagram](loaflink-erd-full.svg) highlights the nine fields from `display_name` through `location` that [PUT /users/my-profile](loaflink-api.md#23-update-my-profile) accepts. The [profile response](loaflink-api.md#22-get-my-profile) also includes `user_id`, `username` and `email`. Credentials and password reset data stay out of the response.
+
+For an existing database, deploy the updated API before running the [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql). Back up any values you need from the two retired columns. The migration permanently removes those values and keeps all accounts.
+
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | user_id | SERIAL | PRIMARY KEY | Permanent internal account identifier assigned at creation |
@@ -28,9 +53,7 @@ Each app grant belongs to one user. A grant can have multiple tokens over its li
 | password_reset_expires_at | TIMESTAMPTZ | Nullable, paired with the reset token hash | When the current reset link expires |
 | auth_provider | TEXT | Paired with `auth_provider_id` | `NULL` for local-only accounts or `google` for accounts linked to Google |
 | auth_provider_id | TEXT | Unique with `auth_provider` | External account identifier. For Google, store the verified ID token’s `sub` as text (e.g., `10769150350006150715113082367`) |
-| profile_picture | TEXT |  | Profile picture URL shown on the account page (e.g., `https://example.com/avatar.png`) |
 | display_name | TEXT | Max 80 characters | Name shown in the profile header (e.g., `Alex Chen`) |
-| pronouns | TEXT | Max 40 characters | Optional pronouns (e.g., `they/them`) |
 | first_name | TEXT | Max 50 characters | Optional first name (e.g., `Alex`) |
 | last_name | TEXT | Max 50 characters | Optional last name (e.g., `Chen`) |
 | birthday | DATE |  | Optional birthday (e.g., `1995-06-15`) |
@@ -69,11 +92,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_reset_expires_at TIMESTAMPTZ,
     auth_provider TEXT,
     auth_provider_id TEXT,
-    profile_picture TEXT,
     display_name TEXT CONSTRAINT users_display_name_length_check
         CHECK (char_length(display_name) <= 80),
-    pronouns TEXT CONSTRAINT users_pronouns_length_check
-        CHECK (char_length(pronouns) <= 40),
     first_name TEXT CONSTRAINT users_first_name_length_check
         CHECK (char_length(first_name) <= 50),
     last_name TEXT CONSTRAINT users_last_name_length_check
@@ -128,18 +148,18 @@ CREATE TABLE IF NOT EXISTS users (
 
 **Purpose** — Stores the destination, sharing settings, and status for each short link.
 
-The API returns `short_link` next to `original_url`. It stores the generated URL using the requested `domain`, or just the path when no domain is supplied.
+For a link to `https://example.com/about`, the ending `about-us` produces the public code `loaflink/about-us`. The path is independent of the creator’s username. The creation route writes the link, its code reservation and the creator’s association in one transaction.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | shortlink_id | SERIAL | PRIMARY KEY | Internal record identifier |
 | created_by_user_id | INTEGER | NULL REFERENCES users(user_id) ON DELETE SET NULL | Account that first created this shared link record |
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
-| short_code | TEXT | UNIQUE when present | Current full public path, such as `loaflink/abc123` |
-| short_link | TEXT | UNIQUE when present | Generated short URL; absolute with `domain`, otherwise a relative path such as `/abc123` |
+| short_code | TEXT | Nullable, unique when present | Current public code without the leading slash, e.g. `loaflink/about-us` |
+| short_link | TEXT | Nullable in the reset SQL | Saved path `/loaflink/about-us` or absolute URL `https://go.example.com/loaflink/about-us` with a custom domain |
 | domain | TEXT | Max 253 characters | Optional requested domain from the designer (e.g., `loaf.example`) |
 | path_style | TEXT | NOT NULL DEFAULT 'automatic', Max 20 characters | Link ending mode: `automatic`, `title`, `destination`, or `custom` |
-| custom_path | TEXT | Required for custom mode, Max 64 characters | Requested ending when the custom mode is selected (e.g., `my-website`) |
+| custom_path | TEXT | Max 64 characters | The API requires a nonblank ending for `custom`. Omit it or send `null` for all other styles. |
 | title | TEXT | Max 80 characters | Optional link title for My Loaves, sharing, and the title-based ending (e.g., `My Website`) |
 | copy_format | TEXT | NOT NULL DEFAULT 'link', Max 20 characters | Sharing format: `link` or `title-link` |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
@@ -147,10 +167,28 @@ The API returns `short_link` next to `original_url`. It stores the generated URL
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the record was created |
 | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the record was last updated |
 
+**Creation and reuse**
+
+| `path_style` | How the API chooses a new ending | When an active record is reused |
+|---|---|---|
+| `automatic` (default) | Seven random lowercase letters or digits | Same trimmed destination across accounts. The first saved settings and code are retained. |
+| `title` | Lowercase slug from the title | Same destination, style, domain, custom path, title and copy format |
+| `destination` | First hostname label after removing `www.` | Same six settings as `title`, with style `destination` |
+| `custom` | Trimmed `custom_path` | Same six settings, including the requested ending |
+
+The API accepts an absolute HTTP or HTTPS destination without embedded credentials. The optional `title`, `domain` and `custom_path` default to `null`. The default `copy_format` is `link`. Title and destination styles fall back to a random ending if the derived slug is empty.
+
+**Storage limits and current differences**
+
+- The create request limits titles to 64 characters. PostgreSQL and the detail response allow 80.
+- The registry’s 64-character limit includes the nine characters in `loaflink/`. A new prefixed code therefore has room for 55 ending characters, even though `custom_path` accepts 64.
+- The [ORM model](fastapi/loaflink_api/models.py) declares `short_link` non-null and unique. The reset SQL allows nulls and only indexes `short_code` for uniqueness. New API records populate both fields.
+
 **Indexes:**
 - UNIQUE INDEX `short_urls_pkey` on `shortlink_id`, created by the primary key constraint
   - **Use case**. Open or update a saved short link by its internal record ID.
-- UNIQUE INDEX `idx_short_auto_dest` on `original_url` for automatic links
+- UNIQUE INDEX `idx_short_urls_short_code` on non-null `short_code` values
+- UNIQUE INDEX `idx_short_auto_dest` on `original_url` for automatic links, including inactive rows
   - **Use case**. Share one automatic short link for the same destination across all accounts.
 - UNIQUE INDEX `idx_short_custom_config` on the exact customized settings for active links
   - **Use case**. Reuse an identical customized link across accounts while allowing different configurations.
@@ -188,8 +226,6 @@ CREATE TABLE IF NOT EXISTS short_urls (
     CONSTRAINT short_urls_copy_format_check CHECK (copy_format IN ('link', 'title-link'))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_link
-    ON short_urls (short_link) WHERE short_link IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_code
     ON short_urls (short_code) WHERE short_code IS NOT NULL;
 
@@ -214,7 +250,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
 
 ### Table: **short_url_users**
 
-**Purpose** — Records which accounts can see and manage each shared short link. Automatic links and identical customized links can be associated with multiple users; click analytics remain attached to the shared `shortlink_id`.
+**Purpose** — Records which accounts can read a shared short link. Clicks belong to the shared `shortlink_id`.
+
+If user 3 creates link 42 and user 5 reuses it, `short_urls.created_by_user_id` stays 3. The association table contains `(3, 42)` and `(5, 42)`. Another request by user 5 reuses the same pair. Both users see the same URL and total clicks.
+
+`GET /short-links/42` checks the association and returns the caller’s ID as `user_id`. A missing link or association returns `404`. Associated users can inspect inactive or expired links. The API returns `409` if the saved URL or current code is unavailable.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
@@ -254,7 +294,7 @@ CREATE INDEX IF NOT EXISTS idx_short_url_users_link
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| short_code | TEXT | PRIMARY KEY, 1–64 characters | Public ending, such as `about-us` |
+| short_code | TEXT | PRIMARY KEY, 1–64 characters | Reserved public code, e.g. `loaflink/about-us`. Older rows may contain only `about-us`. |
 | shortlink_id | INTEGER | REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes | Link record associated with the ending |
 | retired_at | TIMESTAMPTZ | Nullable | When the address permanently stopped redirecting |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the ending was reserved |
@@ -291,7 +331,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_current
 CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
 ```
 
-**Validation example:** A retired ending stays reserved by the primary key. Assigning a second current code to the same link fails `idx_short_code_current`.
+**Current codes and redirect lookup**
+
+- A row with `retired_at IS NULL` is current. The partial unique index permits at most one current code per link. The primary key keeps retired codes reserved.
+- The detail route reads `short_urls.short_code` and falls back to the current registry entry when the field is empty. It adds the prefix to legacy values in the response.
+- The public route looks up the full code in `short_codes`, then tries the legacy ending. It filters out retired rows, so a retired-only match currently returns `404`. The API proposal calls for `410` for retired codes. An inactive or expired destination already returns `410`.
 
 ---
 
@@ -299,19 +343,58 @@ CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
 
 **Purpose** — Stores QR code destinations, tracking codes, public scan paths, and design settings.
 
+**One QR code from creation to scan**
+
+Suppose user 3 saves a QR code for `https://example.com/about`. The example uses the same short sample code as the ER diagrams. The current generator produces seven lowercase letters or digits.
+
+| Value | Source | How it is used |
+|---|---|---|
+| `qrcode_id = 57` | PostgreSQL assigns the primary key. | The owner reads the record with `GET /qr-codes/57`. |
+| `user_id = 3` | The authenticated account supplies the owner ID. | The detail query matches both ID and owner. |
+| `tracking_code = 'qr123'` | The server allocates a unique code. | This is the value to enter in Swagger’s public route parameter. |
+| `qr_code_url = '/q/qr123'` | The server saves the path once when inserting the row. | POST and GET return the stored path. Opening it triggers a scan. |
+| `original_url = 'https://example.com/about'` | The user supplies the destination. | The redirect returns this URL in the `Location` header. |
+| `scans = 0` | The API counts matching `analytics` rows. | A successful public redirect adds one event. The next detail request shows `1`. |
+
+**Creation and reuse**
+
+- `POST /qr-codes/create` requires an authenticated account. The only required request field is `original_url`. The API trims it, checks for HTTP or HTTPS and a hostname, and rejects embedded credentials and unknown fields.
+- The title may be omitted or `null`. Omitted design settings use the defaults below. Explicit `null` is invalid for design settings.
+- Reuse requires the same `user_id`, `original_url`, `title`, `pattern`, `corners`, `color`, `frame` and `caption`. The API chooses the highest matching `qrcode_id` with `is_active = TRUE` and no expiry or a future expiry. Reuse keeps the ID, code, path, creation time and scan history.
+- A different owner or design gets a separate row and scan history. The API checks up to ten candidate codes. Database uniqueness applies to the code and path individually. The reuse check is application logic, so concurrent requests can still create matching designs.
+
+**Reading and redirecting**
+
+- `GET /qr-codes/{qrcode_id}` takes a positive integer and returns the saved settings, status, timestamps and all-time scan total. An unknown ID or a record owned by another user returns `404`. The owner can still inspect an inactive or expired record.
+- `GET /q/{tracking_code}` is public. The router matches the path against `qrcodes.qr_code_url`. Unknown paths return `404`. Disabled records and records with `expires_at <= now` return `410`. Neither response adds an analytics row.
+- A successful redirect commits one `scan` event for the matching `qrcode_id` and returns `302 Found` with `Cache-Control: no-store`. Register this route before the catch-all short link route in [main.py](fastapi/loaflink_api/main.py).
+- Image rendering is pending. The saved path identifies the scan endpoint. To render a QR image, resolve it against the public host, for example `https://loaf.example/q/qr123`. Keep the host out of the stored path so local development URLs stay out of production records.
+
 **Upgrade an existing database**
 
 1. In pgAdmin, open Query Tool for the database configured by `LOAFLINK_DATABASE_URL`.
 2. Run the entire [QR path migration](fastapi/migrations/2026_12_23_add_qr_code_url.sql). It fills missing paths from existing tracking codes, preserves assigned paths and enforces uniqueness and non-null values. The [full schema reset](loaflink-schema.sql) deletes existing data.
 3. Inspect the returned rows. For example, `tracking_code = 'qr123'` corresponds to `qr_code_url = '/q/qr123'`. The [public redirect](loaflink-api.md#43-redirect-from-a-qr-code) looks up this path and records scans by `qrcode_id`.
 
+**Design values**
+
+| Field | Default | Accepted values |
+|---|---|---|
+| `pattern` | `square` | `square`, `round`, `dot` |
+| `corners` | `square` | `square`, `round`, `cat` |
+| `color` | `#6b321d` | `#6b321d`, `#007c70`, `#c44412`, `#175bc4`, `#000000` |
+| `frame` | `none` | `none`, `border`, `cat` |
+| `caption` | `none` | `none`, `text`, `pill`, `arrow` |
+
+**Columns**
+
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | qrcode_id | SERIAL | PRIMARY KEY | Internal record identifier |
 | user_id | INTEGER | NOT NULL REFERENCES users(user_id) | Account that owns this resource |
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
-| tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend for the QR code tracking route (e.g., `abc123`) |
-| qr_code_url | TEXT | NOT NULL UNIQUE | Tracking path saved at creation (e.g., `/q/abc123`) |
+| tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend (e.g., `qr123`) |
+| qr_code_url | TEXT | NOT NULL UNIQUE | Tracking path saved at creation (e.g., `/q/qr123`) |
 | title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
 | pattern | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Module shape: `square`, `round`, or `dot` |
 | corners | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Corner marker style: `square`, `round`, or `cat` |
@@ -330,7 +413,7 @@ CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
 - UNIQUE INDEX `qr_tracking_code_key` on `tracking_code`, created by the uniqueness constraint
   - **Use case**. Prevent two QR codes from sharing the same tracking code.
 - UNIQUE INDEX `qrcodes_qr_code_url_key` on `qr_code_url` keeps each tracking path unique.
-  - **Use case**. Look up the scanned QR code by its full request path (e.g., `/q/abc123`) before redirecting to `original_url`.
+  - **Use case**. Look up the scanned QR code by its full request path (e.g., `/q/qr123`) before redirecting to `original_url`.
 - INDEX `idx_qr_owner_date` on `(user_id, created_at)` for date sorting in My Loaves
   - **Use case**. Show a user’s most recently created QR codes in My Loaves.
 
@@ -385,21 +468,26 @@ CREATE INDEX IF NOT EXISTS idx_qr_owner_date
 
 ### Table: **barcodes**
 
-**Purpose** — Stores barcode destinations, tracking codes, and design settings.
+**Purpose** — Stores barcode destinations, tracking codes, public scan paths, and design settings.
+
+For an existing database, run the [barcode path migration](fastapi/migrations/2026_12_23_add_barcode_url.sql) in pgAdmin’s Query Tool. It fills missing paths from existing tracking codes and returns up to ten records for review.
+
+The [planned barcode endpoints](loaflink-api.md#5-barcode-endpoints) will save `/b/bar456` as `barcode_url` when creating a barcode with `tracking_code = 'bar456'`. The public redirect will use this path to find the saved `original_url`. The image renderer will encode the absolute scan URL.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | barcode_id | SERIAL | PRIMARY KEY | Internal record identifier |
 | user_id | INTEGER | NOT NULL REFERENCES users(user_id) | Account that owns this resource |
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
-| tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend for the barcode tracking route (e.g., `def456`) |
+| tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend for the barcode tracking route (e.g., `bar456`) |
+| barcode_url | TEXT | NOT NULL UNIQUE | Public scan path saved at creation (e.g., `/b/bar456`) |
 | title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
 | height | TEXT | NOT NULL DEFAULT 'standard', Max 20 characters | Bar height: `short`, `standard`, or `tall` |
 | color | TEXT | NOT NULL DEFAULT '#000000', Max 7 characters | Ink color from the designer palette (e.g., `#007c70` for Teal) |
 | frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style: `none`, `border`, or `cat` |
 | caption | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Caption style: `none`, `text`, `pill`, or `arrow` |
 | custom_caption | TEXT | Max 20 characters | Optional barcode caption text (e.g., `Scan for menu`) |
-| barcode_image | TEXT |  | Optional reference to a backend-rendered image (e.g., `barcodes/def456.png`) |
+| barcode_image | TEXT |  | Optional reference to a backend-rendered image (e.g., `barcodes/bar456.png`) |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
 | expires_at | TIMESTAMPTZ |  | Optional expiration time |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the record was created |
@@ -409,7 +497,8 @@ CREATE INDEX IF NOT EXISTS idx_qr_owner_date
 - UNIQUE INDEX `barcodes_pkey` on `barcode_id`, created by the primary key constraint
   - **Use case**. Load a saved barcode by its internal ID when opening its details.
 - UNIQUE INDEX `bar_tracking_code_key` on `tracking_code`, created by the uniqueness constraint
-  - **Use case**. Find the barcode scanned using its tracking code and prevent two records from sharing the same code within this route.
+  - Prevent two barcodes from sharing the same tracking code.
+- UNIQUE INDEX `barcodes_barcode_url_key` on `barcode_url` keeps each scan path unique and supports redirect lookups.
 - INDEX `idx_bar_owner_date` on `(user_id, created_at)` for date sorting in My Loaves
   - **Use case**. Show a user’s most recently created barcodes in My Loaves.
 
@@ -423,6 +512,7 @@ CREATE TABLE IF NOT EXISTS barcodes (
     original_url TEXT NOT NULL,
     tracking_code TEXT NOT NULL CONSTRAINT bar_tracking_code_length_check
         CHECK (char_length(tracking_code) <= 64),
+    barcode_url TEXT NOT NULL UNIQUE,
     title TEXT CONSTRAINT barcodes_title_length_check
         CHECK (char_length(title) <= 80),
     height TEXT NOT NULL DEFAULT 'standard' CONSTRAINT barcodes_height_length_check
@@ -449,6 +539,8 @@ CREATE TABLE IF NOT EXISTS barcodes (
     CONSTRAINT barcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
 );
 
+COMMENT ON COLUMN barcodes.barcode_url IS 'Public scan path including /b/, e.g. /b/bar456';
+
 -- List a user's newest barcodes first.
 CREATE INDEX IF NOT EXISTS idx_bar_owner_date
     ON barcodes (user_id, created_at);
@@ -462,6 +554,34 @@ CREATE INDEX IF NOT EXISTS idx_bar_owner_date
 
 **Purpose** — Stores one event for each successful public redirect. It is the source of click and scan totals, trends, and source breakdowns.
 
+The QR and short link detail routes count events across all dates. They do not write events. The following read-only query shows the QR record and its scan count in pgAdmin. Replace `3` and `57` with the owner and QR IDs from the same response. The left join keeps records with zero scans visible.
+
+```sql
+SELECT q.qrcode_id, q.user_id, q.tracking_code, q.qr_code_url,
+       q.original_url, COUNT(a.event_id) AS scans
+FROM qrcodes AS q
+LEFT JOIN analytics AS a
+    ON a.qrcode_id = q.qrcode_id AND a.event_type = 'scan'
+WHERE q.user_id = 3 AND q.qrcode_id = 57
+GROUP BY q.qrcode_id;
+```
+
+For shared short links, check the caller’s association before counting events. Filtering the association by `user_id` avoids multiplying each click by the number of linked accounts.
+
+```sql
+SELECT su.shortlink_id, su.short_code, su.short_link,
+       su.original_url, COUNT(a.event_id) AS clicks
+FROM short_urls AS su
+JOIN short_url_users AS access_row
+    ON access_row.shortlink_id = su.shortlink_id
+LEFT JOIN analytics AS a
+    ON a.shortlink_id = su.shortlink_id AND a.event_type = 'click'
+WHERE access_row.user_id = 3 AND su.shortlink_id = 42
+GROUP BY su.shortlink_id;
+```
+
+**Columns**
+
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | event_id | BIGSERIAL | PRIMARY KEY | Internal ID for each recorded click or scan |
@@ -470,8 +590,8 @@ CREATE INDEX IF NOT EXISTS idx_bar_owner_date
 | barcode_id | INTEGER | REFERENCES barcodes(barcode_id) ON DELETE CASCADE | Barcode scanned, if applicable |
 | event_type | TEXT | NOT NULL, Must match the linked resource | `click` for short links or `scan` for either code format |
 | event_date | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | Timestamp of the recorded click or scan (e.g., `2026-11-28T19:30:00Z`) |
-| referrer | TEXT |  | Referring hostname when available (e.g., `newsletter.example.com`) |
-| browser | TEXT |  | Browser name when known (e.g., `Chrome`) |
+| referrer | TEXT |  | QR scans store the referring hostname when available. Short link clicks currently store the full `Referer` header. |
+| browser | TEXT |  | Short link clicks currently store the raw `User-Agent` header. QR scans leave this field null. |
 | device_type | TEXT | `desktop`, `mobile`, `tablet`, `other`, or `NULL` | Device category when known (e.g., `mobile`) |
 
 **Indexes:**
@@ -530,9 +650,9 @@ For visitor metadata, `device_type = 'mobile'` passes and `device_type = 'phone'
 
 | View | Data used |
 |------|-----------|
-| Overview totals and daily activity | Join events to resources owned by the signed-in user. Count clicks and scans by format and UTC calendar day within the requested range. |
-| My Loaves activity counts | Count event rows for each owned resource across all dates. Items without events return zero. |
-| Resource counts | Count the user’s short links, QR codes, and barcodes directly from their resource tables, including resources with zero events. |
+| Overview totals and daily activity | Filter by short link association or QR and barcode ownership. Count events by format and UTC calendar day within the requested range. |
+| My Loaves activity counts | Count events for each accessible resource across all dates. Items without events return zero. |
+| Resource counts | Count the user’s rows in `short_url_users`, `qrcodes` and `barcodes`, including resources with zero events. |
 | Previous period | Run the same query for the preceding range of equal length. |
 | Top links and codes | Group events in the selected period by resource and sort by event count. |
 | Resource details | Filter by resource ID. Group events by day or by `referrer`, `browser`, and `device_type`. |
@@ -790,7 +910,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 
 **Validation example:** A failed row requires an error object. A created or reused row requires an output item ID and output URL.
 
-**Example row:** Row 18 submits `{"original_url":"https://example.com/menu","title":"Menu"}` as its `row_input`. If the batch creates short links and this row succeeds, `output_item_id = 42` identifies short link 42 in `short_urls`. The `output_url` is the address users can open, such as `https://loaf.example/menu`.
+**Example row** — Row 18 submits `{"original_url":"https://example.com/menu","title":"Menu","path_style":"title"}` as its `row_input`. If the batch creates short links and this row succeeds, `output_item_id = 42` identifies short link 42 in `short_urls`. The `output_url` is the address users can open, such as `https://loaf.example/loaflink/menu`.
 
 ---
 
@@ -799,8 +919,8 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 **Relationship 1: User-to-Resource**
 
 - A user can own many QR codes and barcodes through `user_id`. Short links use `short_url_users` for shared access.
-- My Loaves filters resources by owner and format, then sorts by creation date or activity count.
-- The ownership foreign keys prevent deleting a user while owned resources still reference the account. Account deletion behavior can be defined when the backend is implemented.
+- My Loaves can use `short_url_users.created_at` to show when the caller saved a link. The detail response uses `short_urls.created_at` for the original creation time.
+- Deleting an account removes its link associations and clears its `created_by_user_id` references. Other accounts keep their associations. QR and barcode ownership foreign keys block account deletion while those resources reference the user.
 
 **Relationship 2: Resource-to-Analytics**
 
@@ -825,9 +945,9 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 
 **Relationship 6: Short Code Reservations**
 
-- **Automatic creation.** Each user gets one automatic `shortlink_id` per `original_url`. A repeat request reuses that record, its saved settings, and its current code.
-- **Custom creation.** Different available custom endings can point to the same `original_url`, with a separate `shortlink_id` for each link. A current or retired ending already in `short_codes` is unavailable.
-- **Changing an ending.** The link keeps its `shortlink_id` and click history. The new code has `retired_at IS NULL`, and the previous code gets a retirement timestamp and returns `410 Gone`.
+- **Automatic creation.** One automatic record per trimmed destination is shared globally. The API reuses active matches. An inactive row still occupies the unique index entry.
+- **Custom creation.** Identical active configurations can be shared. A different available ending creates a separate link to the same destination while preserving the original link and its history.
+- **Editing is pending.** Changing a shared row would affect every associated account. A future code change would need to retire the old reservation, reserve the new code and update both saved fields in one transaction while keeping the same `shortlink_id` and history.
 - **Relationship.** `short_codes.shortlink_id` references `short_urls.shortlink_id`. A link can have at most one current code and multiple retired codes. A retired code can remain reserved after its link is deleted.
 
 ## Notes on Implementation
@@ -838,24 +958,19 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Access tokens identify an `account_sessions` row. Check session revocation and the inactivity deadline on authenticated requests and refresh. A website activity signal extends inactivity. Refresh updates the access credential lifetime.
    - An eligible account has at most one current reset link. A new request replaces both reset fields in `users`. Lock the account row and recheck the digest and expiry before changing the password. Clear both reset fields and revoke website sessions in the same transaction. A signed-in password change also clears pending reset credentials and revokes website sessions.
 2. **Short-link customization**
-   - The backend resolves the chosen ending mode and stores the resulting unique `short_code` in `short_codes`. It builds `short_link` from the requested `domain` and code, or stores a relative path such as `/my-website` when no domain is supplied.
-   - Trim surrounding whitespace before saving and comparing automatic destinations. If an insert conflicts with `idx_short_auto_dest`, return the existing record.
-   - Create the link and its current code in one transaction. When changing an ending, retire the old code, assign the new code, and update the same link in one transaction. Roll back if the new code is unavailable. A retired code returns `410`. On permanent deletion, remove the current code or retire it before deleting the link. Retained retired codes keep their reservation and their link reference becomes `NULL`.
-   - The `domain` field stores an optional requested domain from the designer and is used as the host in `short_link` when supplied.
+   - [Short link creation](#table-short_urls) writes the full code to both `short_urls.short_code` and `short_codes.short_code`. The URL in `short_link` includes a leading slash and an optional HTTPS host. A reused link keeps its saved URL.
+   - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_codes) controls public routing. Before permanent deletion, remove or retire the current reservation so that the foreign key can be cleared.
 3. **QR code and barcode generation**
-   - Each table enforces unique tracking codes. QR creation stores the path `/q/{tracking_code}` in `qrcodes.qr_code_url`. Resolve that path against the public origin before encoding it in an image. Barcode responses use the public URL `https://loaf.example/b/def456` for code `def456`.
-   - The backend encodes that URL and applies the stored design options when rendering an image. Optional image fields hold references to rendered assets. Keep previously published tracking routes reachable so printed codes continue to resolve.
-   - The same destination can have multiple QR codes or barcodes with different designs or separate scan counts. Each resource has its own tracking code.
-   - A visible QR caption uses “Scan me.” A visible barcode caption uses its custom text when present and falls back to “Scan me.”
+   - [QR creation and reads](#table-qrcodes) return the path stored in `qr_code_url`. Each QR record has its own tracking code and scan history. The planned [barcode routes](#table-barcodes) will store and return `/b/{tracking_code}` in `barcode_url`.
+   - All three QR handlers use synchronous `def` with SQLAlchemy `Session`. Route parameters use one line each and four spaces of indentation. The create and detail handlers build their responses inline. Inside `db.execute()`, put `select()`, `.where()` and each filter on separate lines. Use `.scalar_one_or_none()` for a single record and `.scalar_one()` for a count.
+   - Planned image rendering will encode the absolute tracking address and apply the saved design. A visible QR caption uses “Scan me.” A visible barcode caption uses its custom text when present and falls back to “Scan me.”
 4. **History and analytics**
    - Use UTC for Analytics date filters and daily totals. Convert the selected start date and the day after the selected end date to timestamp bounds, then filter using `event_date >= start` and `event_date < end`. Group daily counts in the same time zone.
    - My Loaves lists active and inactive resources. Set `is_active` to enable or suspend public redirects.
    - Public redirects require an enabled, unexpired resource. Inactive and expired resources return `410 Gone`. Changing active status preserves existing events.
    - Insert one analytics row per successful redirect. Count event rows for totals and rankings. The three resource tables store no per-resource counters. If reporting becomes slow at higher volumes, add a rebuildable daily summary derived from events.
-   - Public visitors can be anonymous. The current schema collects no visitor identifier, raw IP address, or location. `referrer` is the referring hostname when supplied.
-   - Store missing metadata as `NULL` and display it as “Unknown” where the dashboard needs a bucket. Store only the referring hostname.
-   - SmartURL also tracks operating system, region, city, and browser language. LoafLink’s current dashboard uses referrers, browsers, and devices. Group those fields after filtering by owner and date, and add dedicated metadata indexes if query measurements justify them.
-   - Record a scan only for a successful public redirect. Reading a QR record, viewing the image, or scanning without opening the URL produces no event.
+   - The QR redirect stores only the referring hostname and ignores malformed referrers. The short link redirect currently stores the raw referrer and user agent. See [analytics](#table-analytics) for the fields each route populates. Group missing metadata as “Unknown” in reports.
+   - Record a scan only for a successful public redirect. Reading a QR or barcode record, viewing the image, or scanning without opening the URL produces no event.
 5. **Constraints and indexes**
    - Named `PRIMARY KEY` and `UNIQUE` constraints create their backing indexes automatically. The names use `_pkey` and `_key`.
    - Ordinary `CREATE INDEX` statements support sorting and date-range queries. A partial unique index, such as `idx_app_active`, enforces uniqueness only for rows that match its filter.
@@ -864,18 +979,22 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Keep the app catalog in application configuration while the catalog consists of the browser extension and Zapier. The grants table powers the future Connected apps view.
    - Store only the digest of each high-entropy token issued by LoafLink. Keep app registration settings and OAuth client secrets in server configuration or a secrets manager.
    - On an API call, check the token type, expiration, and revocation status, plus the grant’s status and scopes. Disconnecting an app revokes its grant and blocks every token tied to it. Rotate refresh tokens in a transaction so a refresh token can only be redeemed once.
-   - The extension and Zapier will use the existing resource creation logic. Created items remain in `short_urls`, `qrcodes`, or `barcodes` and belong to the authorizing LoafLink user.
+   - The extension and Zapier will use the existing creation rules. Associate shared links with the authorizing account through `short_url_users` and assign QR codes and barcodes to that account through `user_id`.
    - Store one-time authorization codes in Redis as described below. Durable grants, app tokens, and their revocation state stay in PostgreSQL.
 7. **Bulk Upload**
    - A file with 100 input rows creates one job and 100 row records. Look up individual results by `job_id` and `row_number`. Keep `batch_defaults` on the job so each row only stores its own submitted values.
    - Store the batch and source rows together. Count `created`, `reused`, and `failed` as processed. A job is completed once all rows have a final outcome.
    - Persist each resource and its result in the same transaction. Lock the batch row being processed so a worker retry cannot duplicate a completed result.
 8. **Database setup**
-   - This is a fresh-schema proposal based on the current UI and existing model names. The provider fields, analytics events, and additional constraints require backend model updates and migrations for an existing database.
+   - The [schema reset](loaflink-schema.sql) drops and recreates all 12 tables. For an existing database, run only the migrations that apply.
+   - The [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql) drops two columns from `users` and permanently deletes their values. Back them up first if needed.
+   - The [QR path migration](fastapi/migrations/2026_12_23_add_qr_code_url.sql) and [barcode path migration](fastapi/migrations/2026_12_23_add_barcode_url.sql) add missing scan paths to `qrcodes` and `barcodes` respectively.
    - String columns use `TEXT` throughout. Column-level `CHECK` constraints enforce character limits where specified.
    - Treat `updated_at` as an application-managed timestamp after insert. Create the tables in the documented order so foreign keys can resolve.
 
 ## Redis Storage and Cache
+
+The following cache rules are proposed. Current short link and QR redirects query PostgreSQL directly.
 
 | Purpose | Rule |
 |---------|------|

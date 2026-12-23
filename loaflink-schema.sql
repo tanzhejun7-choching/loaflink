@@ -1,6 +1,6 @@
 -- LoafLink PostgreSQL schema reset.
 -- This permanently deletes all data in the 12 LoafLink tables listed below.
--- For an existing database needing only QR paths, run fastapi/migrations/2026_12_23_add_qr_code_url.sql instead.
+-- For existing databases, apply only the relevant scripts in fastapi/migrations/.
 -- External foreign keys or other dependencies block the reset and preserve existing data.
 
 BEGIN;
@@ -28,11 +28,8 @@ CREATE TABLE users (
     password_reset_expires_at TIMESTAMPTZ,
     auth_provider TEXT,
     auth_provider_id TEXT,
-    profile_picture TEXT,
     display_name TEXT CONSTRAINT users_display_name_length_check
         CHECK (char_length(display_name) <= 80),
-    pronouns TEXT CONSTRAINT users_pronouns_length_check
-        CHECK (char_length(pronouns) <= 40),
     first_name TEXT CONSTRAINT users_first_name_length_check
         CHECK (char_length(first_name) <= 50),
     last_name TEXT CONSTRAINT users_last_name_length_check
@@ -199,6 +196,7 @@ CREATE TABLE barcodes (
     original_url TEXT NOT NULL,
     tracking_code TEXT NOT NULL CONSTRAINT bar_tracking_code_length_check
         CHECK (char_length(tracking_code) <= 64),
+    barcode_url TEXT NOT NULL UNIQUE,
     title TEXT CONSTRAINT barcodes_title_length_check
         CHECK (char_length(title) <= 80),
     height TEXT NOT NULL DEFAULT 'standard' CONSTRAINT barcodes_height_length_check
@@ -224,6 +222,8 @@ CREATE TABLE barcodes (
     CONSTRAINT barcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
     CONSTRAINT barcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
 );
+
+COMMENT ON COLUMN barcodes.barcode_url IS 'Public scan path including /b/, e.g. /b/bar456';
 
 -- List a user's newest barcodes first.
 CREATE INDEX IF NOT EXISTS idx_bar_owner_date

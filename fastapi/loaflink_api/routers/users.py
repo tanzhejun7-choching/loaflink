@@ -1,9 +1,8 @@
-from datetime import date
+from datetime import date, datetime, timezone
+from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Annotated, Optional
-from datetime import datetime, timezone
 from sqlalchemy import select
 
 from ..models import Users
@@ -26,8 +25,6 @@ class UserRegister(BaseModel):
     password: str = Field(..., min_length=8, max_length=72, description="Password must be between 8 and 72 characters")
     email: Optional[str] = Field(None, pattern=r"^[\w\.-]+@[\w\.-]+\.\w+$", description="Valid email address")
     display_name: Optional[str] = Field(None, max_length=80, description="Display name for the user")
-    profile_picture: Optional[str] = Field(None, max_length=200, description="URL to the user's profile picture")
-    pronouns: Optional[str] = Field(None, max_length=40, description="User's preferred pronouns")
     first_name: Optional[str] = Field(None, max_length=50)
     last_name: Optional[str] = Field(None, max_length=50)
     birthday: Optional[datetime] = Field(None, description="User's birthday in YYYY-MM-DD format")
@@ -40,8 +37,6 @@ class UserRegister(BaseModel):
 
 class UserProfileEditableFields(BaseModel):
     display_name: str | None = Field(..., max_length=80)
-    profile_picture: str | None = Field(..., max_length=200)
-    pronouns: str | None = Field(..., max_length=40)
     first_name: str | None = Field(..., max_length=50)
     last_name: str | None = Field(..., max_length=50)
     birthday: date | None
@@ -113,25 +108,8 @@ async def get_my_profile(user: user_dependency,
     if not existing_user:
         raise HTTPException(status_code=404, 
                             detail="User not found")
-    
 
-    
-    return UserProfileFull(
-        user_id=existing_user.user_id,
-        username=existing_user.username,
-        email=existing_user.email,
-        display_name=existing_user.display_name,
-        profile_picture=existing_user.profile_picture,
-        pronouns=existing_user.pronouns,
-        first_name=existing_user.first_name,
-        last_name=existing_user.last_name,
-        birthday=existing_user.birthday,
-        nationality=existing_user.nationality,
-        bio=existing_user.bio,
-        phone_number=existing_user.phone_number,
-        website=existing_user.website,
-        location=existing_user.location
-    )
+    return UserProfileFull.model_validate(existing_user, from_attributes=True)
     
 
 # --------------------------------------
@@ -155,19 +133,4 @@ async def update_my_profile(updated_user: UserProfileUpdate,
     db.commit()
     db.refresh(existing_user)
 
-    return UserProfileFull(
-        user_id=existing_user.user_id,
-        username=existing_user.username,
-        email=existing_user.email,
-        display_name=existing_user.display_name,
-        profile_picture=existing_user.profile_picture,
-        pronouns=existing_user.pronouns,
-        first_name=existing_user.first_name,
-        last_name=existing_user.last_name,
-        birthday=existing_user.birthday,
-        nationality=existing_user.nationality,
-        bio=existing_user.bio,
-        phone_number=existing_user.phone_number,
-        website=existing_user.website,
-        location=existing_user.location
-    )
+    return UserProfileFull.model_validate(existing_user, from_attributes=True)

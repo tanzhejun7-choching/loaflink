@@ -282,13 +282,7 @@ async def sign_in_with_google(body: GoogleSignInRequest,
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return GoogleSignInResponse(
         **token.model_dump(),
-        user=GoogleUserResponse(
-            user_id=user.user_id,
-            username=user.username,
-            email=user.email,
-            is_verified=user.is_verified,
-            created_at=user.created_at,
-        )
+        user=GoogleUserResponse.model_validate(user, from_attributes=True),
     )
 
 
