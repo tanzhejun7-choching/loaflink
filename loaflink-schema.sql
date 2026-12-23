@@ -1,5 +1,6 @@
 -- LoafLink PostgreSQL schema reset.
--- This permanently deletes all data in the 11 LoafLink tables listed below.
+-- This permanently deletes all data in the 12 LoafLink tables listed below.
+-- For an existing database needing only QR paths, run fastapi/migrations/2026_12_23_add_qr_code_url.sql instead.
 -- External foreign keys or other dependencies block the reset and preserve existing data.
 
 BEGIN;
@@ -14,6 +15,7 @@ DROP TABLE IF EXISTS analytics;
 DROP TABLE IF EXISTS barcodes;
 DROP TABLE IF EXISTS qrcodes;
 DROP TABLE IF EXISTS short_codes;
+DROP TABLE IF EXISTS short_url_users;
 DROP TABLE IF EXISTS short_urls;
 DROP TABLE IF EXISTS users;
 
@@ -156,6 +158,7 @@ CREATE TABLE qrcodes (
     original_url TEXT NOT NULL,
     tracking_code TEXT NOT NULL CONSTRAINT qr_tracking_code_length_check
         CHECK (char_length(tracking_code) <= 64),
+    qr_code_url TEXT NOT NULL UNIQUE,
     title TEXT CONSTRAINT qrcodes_title_length_check
         CHECK (char_length(title) <= 80),
     pattern TEXT NOT NULL DEFAULT 'square' CONSTRAINT qrcodes_pattern_length_check
@@ -182,6 +185,8 @@ CREATE TABLE qrcodes (
     CONSTRAINT qrcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
     CONSTRAINT qrcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
 );
+
+COMMENT ON COLUMN qrcodes.qr_code_url IS 'Public scan path including /q/, e.g. /q/qr123';
 
 -- List a user's newest QR codes first.
 CREATE INDEX IF NOT EXISTS idx_qr_owner_date

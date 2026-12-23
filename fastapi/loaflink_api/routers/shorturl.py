@@ -4,10 +4,10 @@ import string
 from enum import Enum
 from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Path, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from typing import Optional
 
@@ -92,16 +92,10 @@ class ShortlinkResponse(ShortlinkCreate):
 async def create_short_url(user: user_dependency,
                        db:db_dependency,
                        request:ShortlinkCreate):
-    """Create or reuse a shared short link and attach it to the current user.
 
-    Example request (custom_path and domain are optional):
-    {"original_url": "https://example.com", "path_style": "automatic"}
-    Example response URL: /loaflink/a1b2c3d
-    """
     # Confirm the authenticated account still exists before creating associations.
-    existing_user = db.execute(
-        select(Users).where(Users.user_id == user.user_id)
-    ).scalar_one_or_none()
+    query = select(Users).where(Users.user_id == user.user_id)
+    existing_user = db.execute(query).scalar_one_or_none()
     if not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -205,6 +199,74 @@ async def create_short_url(user: user_dependency,
         short_code=short_code if short_code.startswith("loaflink/") else f"loaflink/{short_code}",
         created_at=link.created_at,
         user_id=str(user.user_id),
+    )
+
+
+# --------------------------------------
+# Get a short URL
+# --------------------------------------
+class ShortlinkDetail(ShortlinkResponse):
+    title: str | None = Field(default=None, max_length=80)
+    clicks: int = Field(ge=0)
+    is_active: bool
+    expires_at: datetime.datetime | None
+
+
+@router.get("/{shortlink_id}", response_model=ShortlinkDetail)
+def get_short_url(
+    user: user_dependency,
+    db: db_dependency,
+    shortlink_id: int = Path(..., ge=1),
+):
+    """Read a saved short link without following it or recording a click."""
+    # Both the creator and users who reused the link have an association row.
+    link = db.execute(
+        select(ShortUrls)
+        .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
+        .where(
+            ShortUrls.shortlink_id == shortlink_id,
+            ShortUrlUsers.user_id == user.user_id,
+        )
+    ).scalar_one_or_none()
+    if link is None:
+        raise HTTPException(status_code=404, detail="Short link not found")
+
+    # Older records may only have a code in the registry or lack the public prefix.
+    short_code = link.short_code
+    if not short_code:
+        short_code = db.scalar(
+            select(ShortCodes.short_code).where(
+                ShortCodes.shortlink_id == shortlink_id,
+                ShortCodes.retired_at.is_(None),
+            )
+        )
+    if not short_code or not link.short_link:
+        raise HTTPException(status_code=409, detail="Short link is missing its public code or URL")
+    if not short_code.startswith("loaflink/"):
+        short_code = f"loaflink/{short_code}"
+
+    # Clicks belong to the shared link across all associated accounts.
+    clicks = db.scalar(
+        select(func.count(Analytics.event_id)).where(
+            Analytics.shortlink_id == shortlink_id,
+            Analytics.event_type == "click",
+        )
+    )
+    return ShortlinkDetail(
+        shortlink_id=link.shortlink_id,
+        user_id=str(user.user_id),
+        original_url=link.original_url,
+        short_link=link.short_link,
+        short_code=short_code,
+        title=link.title,
+        path_style=link.path_style,
+        custom_path=link.custom_path,
+        copy_format=link.copy_format,
+        domain=link.domain,
+        clicks=clicks,
+        is_active=link.is_active,
+        expires_at=link.expires_at,
+        created_at=link.created_at,
     )
 
 

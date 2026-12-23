@@ -49,10 +49,10 @@
   <text x="332" y="614" text-anchor="middle" class="edge-label">analytics.shortlink_id</text>
   <text x="191" y="545" text-anchor="start" class="cardinality">0..1</text>
   <text x="477" y="677" text-anchor="start" class="cardinality">0..*</text>
-  <path class="edge" d="M610 524 V690"/>
+  <path class="edge" d="M610 550 V690"/>
   <text x="610" y="595" text-anchor="middle" class="edge-label">qrcodes.qrcode_id =</text>
   <text x="610" y="614" text-anchor="middle" class="edge-label">analytics.qrcode_id</text>
-  <text x="621" y="545" text-anchor="start" class="cardinality">0..1</text>
+  <text x="621" y="571" text-anchor="start" class="cardinality">0..1</text>
   <text x="621" y="677" text-anchor="start" class="cardinality">0..*</text>
   <path class="edge" d="M1040 524 V640 H700 V690"/>
   <text x="890" y="595" text-anchor="middle" class="edge-label">barcodes.barcode_id =</text>
@@ -131,11 +131,11 @@
   <text x="37" y="314">created_at</text>
   <text x="179" y="314" style="font-size:13px">TIMESTAMPTZ</text>
   <text x="295" y="314" class="muted"></text>
-  <rect x="455" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="455" y="340" width="310" height="210" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M463 340 H757 Q765 340 765 348 V368 H455 V348 Q455 340 463 340Z" fill="#2F6496"/>
   <text x="610" y="360" text-anchor="middle" class="title">qrcodes</text>
-  <path class="rule" d="M597 368 V524"/>
-  <path class="rule" d="M713 368 V524"/>
+  <path class="rule" d="M597 368 V550"/>
+  <path class="rule" d="M713 368 V550"/>
   <text x="467" y="386" text-anchor="start" class="heading">Column name</text>
   <text x="609" y="386" text-anchor="start" class="heading">Data type</text>
   <text x="725" y="386" text-anchor="start" class="heading">Key</text>
@@ -151,13 +151,21 @@
   <text x="467" y="464" text-anchor="start" class="">original_url</text>
   <text x="609" y="464" text-anchor="start" class="">TEXT</text>
   <path class="rule" d="M455 472 H765"/>
-  <text x="467" y="490" text-anchor="start" class="">tracking_code</text>
+  <text x="467" y="490" text-anchor="start"><title>Unique tracking code, e.g. qr123</title>tracking_code</text>
   <text x="609" y="490" text-anchor="start" class="">TEXT</text>
   <text x="725" y="490" text-anchor="start" class="key">UK</text>
   <path class="rule" d="M455 498 H765"/>
-  <text x="467" y="516" text-anchor="start" class="muted">...</text>
-  <text x="609" y="516" text-anchor="start" class="muted">...</text>
-  <text x="725" y="516" text-anchor="start" class="muted">...</text>
+  <text x="467" y="516"><title>Unique public scan path, e.g. /q/qr123</title>qr_code_url</text>
+  <text x="609" y="516">TEXT</text>
+  <text x="725" y="516" class="key">UK</text>
+  <path class="rule" d="M455 524 H765"/>
+  <text x="467" y="542" class="muted">...</text>
+  <text x="609" y="542" class="muted">...</text>
+  <text x="725" y="542" class="muted">...</text>
+  <g aria-label="QR code example" class="muted">
+    <text x="625" y="642" style="font-size:13px">tracking_code = qr123</text>
+    <text x="625" y="660" style="font-size:13px">qr_code_url = /q/qr123</text>
+  </g>
   <rect x="885" y="340" width="310" height="184" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M893 340 H1187 Q1195 340 1195 348 V368 H885 V348 Q885 340 893 340Z" fill="#2F6496"/>
   <text x="1040" y="360" text-anchor="middle" class="title">barcodes</text>

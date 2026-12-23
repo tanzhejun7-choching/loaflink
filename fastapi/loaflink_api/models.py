@@ -126,6 +126,9 @@ class QRcodes(Base):
     user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
     original_url = Column(Text, nullable=False)
     tracking_code = Column(Text, nullable=False, unique=True)
+    qr_code_url = Column(
+        Text, nullable=False, unique=True, comment="Public scan path including /q/, e.g. /q/qr123"
+    )
     title = Column(Text)
     pattern = Column(Text, nullable=False, server_default=text("'square'"))
     corners = Column(Text, nullable=False, server_default=text("'square'"))

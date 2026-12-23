@@ -6,7 +6,7 @@ This document proposes a PostgreSQL schema for LoafLink’s current frontend des
 
 ![LoafLink entity relationship diagram](loaflink-erd.svg)
 
-The `...` row indicates additional columns listed in the full table definitions below. Every short link, QR code, and barcode has one owner. Each resource can have zero or more events. In `analytics`, each resource foreign key is individually optional, and `analytics_one_resource_check` requires exactly one of the three to be set on each row.
+The `...` row indicates additional columns shown in the [full ER diagram](loaflink-erd-full.svg). Each QR code and barcode has one owner. Short links can be shared through `short_url_users`. Each resource can have zero or more events. In `analytics`, each resource foreign key is individually optional, and `analytics_one_resource_check` requires exactly one of the three to be set on each row.
 
 Each app grant belongs to one user. A grant can have multiple tokens over its lifetime. Users also own website sessions and bulk jobs. Password reset fields are part of `users`. Each bulk job has one or more source rows. Short code reservations can outlive a short link.
 
@@ -297,7 +297,13 @@ CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
 
 ### Table: **qrcodes**
 
-**Purpose** — Stores QR code destinations, tracking codes, and design settings.
+**Purpose** — Stores QR code destinations, tracking codes, public scan paths, and design settings.
+
+**Upgrade an existing database**
+
+1. In pgAdmin, open Query Tool for the database configured by `LOAFLINK_DATABASE_URL`.
+2. Run the entire [QR path migration](fastapi/migrations/2026_12_23_add_qr_code_url.sql). It fills missing paths from existing tracking codes, preserves assigned paths and enforces uniqueness and non-null values. The [full schema reset](loaflink-schema.sql) deletes existing data.
+3. Inspect the returned rows. For example, `tracking_code = 'qr123'` corresponds to `qr_code_url = '/q/qr123'`. The [public redirect](loaflink-api.md#43-redirect-from-a-qr-code) looks up this path and records scans by `qrcode_id`.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
@@ -305,6 +311,7 @@ CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
 | user_id | INTEGER | NOT NULL REFERENCES users(user_id) | Account that owns this resource |
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
 | tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend for the QR code tracking route (e.g., `abc123`) |
+| qr_code_url | TEXT | NOT NULL UNIQUE | Tracking path saved at creation (e.g., `/q/abc123`) |
 | title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
 | pattern | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Module shape: `square`, `round`, or `dot` |
 | corners | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Corner marker style: `square`, `round`, or `cat` |
@@ -321,7 +328,9 @@ CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
 - UNIQUE INDEX `qrcodes_pkey` on `qrcode_id`, created by the primary key constraint
   - **Use case**. Load a saved QR code by its internal ID when opening its details.
 - UNIQUE INDEX `qr_tracking_code_key` on `tracking_code`, created by the uniqueness constraint
-  - **Use case**. Find the QR code scanned using its tracking code and prevent two records from sharing the same code within this route.
+  - **Use case**. Prevent two QR codes from sharing the same tracking code.
+- UNIQUE INDEX `qrcodes_qr_code_url_key` on `qr_code_url` keeps each tracking path unique.
+  - **Use case**. Look up the scanned QR code by its full request path (e.g., `/q/abc123`) before redirecting to `original_url`.
 - INDEX `idx_qr_owner_date` on `(user_id, created_at)` for date sorting in My Loaves
   - **Use case**. Show a user’s most recently created QR codes in My Loaves.
 
@@ -335,6 +344,7 @@ CREATE TABLE IF NOT EXISTS qrcodes (
     original_url TEXT NOT NULL,
     tracking_code TEXT NOT NULL CONSTRAINT qr_tracking_code_length_check
         CHECK (char_length(tracking_code) <= 64),
+    qr_code_url TEXT NOT NULL UNIQUE,
     title TEXT CONSTRAINT qrcodes_title_length_check
         CHECK (char_length(title) <= 80),
     pattern TEXT NOT NULL DEFAULT 'square' CONSTRAINT qrcodes_pattern_length_check
@@ -361,6 +371,8 @@ CREATE TABLE IF NOT EXISTS qrcodes (
     CONSTRAINT qrcodes_frame_check CHECK (frame IN ('none', 'border', 'cat')),
     CONSTRAINT qrcodes_caption_check CHECK (caption IN ('none', 'text', 'pill', 'arrow'))
 );
+
+COMMENT ON COLUMN qrcodes.qr_code_url IS 'Public scan path including /q/, e.g. /q/qr123';
 
 -- List a user's newest QR codes first.
 CREATE INDEX IF NOT EXISTS idx_qr_owner_date
@@ -786,7 +798,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 
 **Relationship 1: User-to-Resource**
 
-- One user can own many short links, QR codes, and barcodes. Each resource has one authenticated owner through `user_id`.
+- A user can own many QR codes and barcodes through `user_id`. Short links use `short_url_users` for shared access.
 - My Loaves filters resources by owner and format, then sorts by creation date or activity count.
 - The ownership foreign keys prevent deleting a user while owned resources still reference the account. Account deletion behavior can be defined when the backend is implemented.
 
@@ -831,7 +843,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Create the link and its current code in one transaction. When changing an ending, retire the old code, assign the new code, and update the same link in one transaction. Roll back if the new code is unavailable. A retired code returns `410`. On permanent deletion, remove the current code or retire it before deleting the link. Retained retired codes keep their reservation and their link reference becomes `NULL`.
    - The `domain` field stores an optional requested domain from the designer and is used as the host in `short_link` when supplied.
 3. **QR code and barcode generation**
-   - The database enforces `tracking_code` uniqueness within each QR code or barcode table. The route prefix distinguishes the two types. The backend combines the configured public origin, the resource route, and the code to form the tracking URL. For example, `abc123` becomes `https://loaf.example/q/abc123` and `def456` becomes `https://loaf.example/b/def456`. The API returns these URLs as `qr_code_url` and `barcode_url`, respectively.
+   - Each table enforces unique tracking codes. QR creation stores the path `/q/{tracking_code}` in `qrcodes.qr_code_url`. Resolve that path against the public origin before encoding it in an image. Barcode responses use the public URL `https://loaf.example/b/def456` for code `def456`.
    - The backend encodes that URL and applies the stored design options when rendering an image. Optional image fields hold references to rendered assets. Keep previously published tracking routes reachable so printed codes continue to resolve.
    - The same destination can have multiple QR codes or barcodes with different designs or separate scan counts. Each resource has its own tracking code.
    - A visible QR caption uses “Scan me.” A visible barcode caption uses its custom text when present and falls back to “Scan me.”
@@ -843,7 +855,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Public visitors can be anonymous. The current schema collects no visitor identifier, raw IP address, or location. `referrer` is the referring hostname when supplied.
    - Store missing metadata as `NULL` and display it as “Unknown” where the dashboard needs a bucket. Store only the referring hostname.
    - SmartURL also tracks operating system, region, city, and browser language. LoafLink’s current dashboard uses referrers, browsers, and devices. Group those fields after filtering by owner and date, and add dedicated metadata indexes if query measurements justify them.
-   - Record a scan when the encoded tracking URL is requested. A scanner that reads the code without opening the URL produces no event.
+   - Record a scan only for a successful public redirect. Reading a QR record, viewing the image, or scanning without opening the URL produces no event.
 5. **Constraints and indexes**
    - Named `PRIMARY KEY` and `UNIQUE` constraints create their backing indexes automatically. The names use `_pkey` and `_key`.
    - Ordinary `CREATE INDEX` statements support sorting and date-range queries. A partial unique index, such as `idx_app_active`, enforces uniqueness only for rows that match its filter.

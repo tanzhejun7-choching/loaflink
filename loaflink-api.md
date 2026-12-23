@@ -569,7 +569,7 @@ Reject unknown fields. A request containing only `original_url` uses automatic m
 
 **How LoafLink creates the link**
 
-1. Trim surrounding whitespace from `original_url`. In automatic mode, look up the owner and exact trimmed URL first. If found, return the saved link immediately without fetching the page or changing its settings.
+1. Trim surrounding whitespace from `original_url`. In automatic mode, look up the exact trimmed URL globally. If found, associate the current user with that saved link and return it without fetching the page or changing its settings.
 2. For a new link, keep the user’s title if supplied. Otherwise, try the page title lookup below. Keep the original destination URL unchanged.
 3. Choose an ending using the table below. Save the link and reserve its code together in one database transaction.
 
@@ -581,6 +581,8 @@ Reject unknown fields. A request containing only `original_url` uses automatic m
 | `custom`      | Use the exact requested ending. Return `409` if it is reserved, active or retired.                                                                                                    |
 
 Retry generated endings on collision. Never reassign a retired code.
+
+**Shared links** — Automatic links are shared globally by exact `original_url`. Customized links are reused globally only when `original_url`, `domain`, `path_style`, `custom_path`, `title`, and `copy_format` all match. Every account that creates or reuses a link is associated with it in `short_url_users`, so the link appears in that account’s My Loaves list. Analytics remain attached to the shared link and therefore show combined clicks.
 
 **Page title lookup**
 
@@ -628,6 +630,10 @@ Retry generated endings on collision. Never reassign a retired code.
 - Read the current `short_code` from the short code registry and combine it with the configured origin to build `short_link_url`.
 - Creating custom links with different available endings gives each link its own `shortlink_id`, even for the same `original_url`. A current or retired ending already in the registry returns `409`.
 - To change the ending of an existing link, use the update endpoint in section 3.3. It keeps the same `shortlink_id` and click history, and retires the previous code.
+
+**Read a saved short link**
+
+Use the `shortlink_id` from the creation response with authenticated `GET /short-links/{shortlink_id}`. See [section 6.4](#64-get-a-saved-resource) for the response. Reading a link does not record a click.
 
 #### 3.2. Redirect from a short link
 
@@ -730,11 +736,13 @@ Send all three fields in the table. Submit the current value for each setting yo
 
 **Purpose** — Create a saved QR code and assign its tracking address.
 
-**Endpoint** — `/qr-codes`
+For an existing database, apply the [QR path migration](./fastapi/migrations/2026_12_23_add_qr_code_url.sql) before using the QR routes. The paths below work directly on the local FastAPI server without an `/api` prefix.
+
+**Endpoint** — `/qr-codes/create`
 
 **Method** — `POST`
 
-**Authentication** — LoafLink account access token or an app access token with `qr_codes:create`. Resolve the resource owner from the credential.
+**Authentication** — The current FastAPI route uses the signed-in LoafLink account. App tokens with `qr_codes:create` are planned.
 
 **Request body**
 
@@ -771,8 +779,9 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 ```json
 {
   "qrcode_id": 57,
+  "user_id": 42,
   "original_url": "https://example.com/about",
-  "qr_code_url": "https://loaf.example/q/qr123",
+  "qr_code_url": "/q/qr123",
   "tracking_code": "qr123",
   "title": "About Us",
   "pattern": "dot",
@@ -790,15 +799,21 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `403` if the app lacks the creation scope.
-- `422` for missing or invalid fields, unsupported design values, or a payload too long for the format.
+- `422` for missing or invalid fields or unsupported design values.
+- `503` if the server cannot allocate a unique tracking code after ten attempts.
 
 **QR Code Creation Notes**
 
-- The server encodes the public tracking address in the image.
-- Different QR code records may share the same destination.
+- Creation saves `qr_code_url` with its leading slash and route prefix, for example `/q/qr123`. Reusing a matching QR code or calling `GET /qr-codes/{qrcode_id}` returns that same path. Use it directly for the redirect in section 4.3.
+- Reuse the newest active, unexpired record with the same owner, destination, title and design settings. A different design can share the same destination. The current route returns `201` for both creation and reuse.
+
+**Read a saved QR code**
+
+Send an authenticated `GET /qr-codes/{qrcode_id}` with a positive integer ID, for example `GET /qr-codes/57`. The response is `200 OK` with the same fields shown above and the current scan total. Missing records and records owned by someone else return `404`. Reading the record does not register a scan.
 
 #### 4.2. Get a QR code image
+
+**Status** — Planned. The current API returns the saved tracking path and design settings. Image rendering is pending.
 
 **Purpose** — Render the saved QR code with its current style for viewing or download.
 
@@ -829,19 +844,25 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Image Rendering Notes**
 
-- A scan is recorded when the public tracking address is opened.
+- Resolve the saved `qr_code_url` against the public origin. For the record in section 4.1, encode `https://loaf.example/q/qr123` in the image.
+- Viewing or downloading the image does not count as a scan.
 
 #### 4.3. Redirect from a QR code
 
 **Purpose** — Record a scan and send the visitor to the saved destination.
 
-**Endpoint** — `/q/{tracking_code}`
+**Endpoint** — `/q/{tracking_code}`. Use the saved `qr_code_url` as the entire request path, for example `/q/qr123`.
 
 **Method** — `GET`
 
 **Authentication** — None.
 
-**Path parameter** — `tracking_code` is the public code in the address.
+**Example request** — The QR code in section 4.1 opens the following address.
+
+```http
+GET /q/qr123 HTTP/1.1
+Host: loaf.example
+```
 
 **Response**
 
@@ -851,13 +872,29 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Errors**
 
-- `404` for an unknown code.
+- `404` if no QR code matches the requested `qr_code_url`.
 - `410` for an inactive or expired resource.
 
 **Redirect Notes**
 
-- The route uses the public origin. A request to the tracking URL counts as a scan when the redirect succeeds.
-- Insert one analytics event for the successful redirect.
+- The server looks up the full path in `qrcodes.qr_code_url`. The saved value already includes `/q/`. Host and query parameters are excluded from the lookup.
+- For an active, unexpired record, insert one `scan` event in `analytics` with its `qrcode_id` and redirect to `original_url`. Failed lookups and inactive or expired records do not count as scans.
+
+**Local usage**
+
+Use values from the same creation response. The following examples assume `tracking_code` is `qr123`.
+
+| Where | Value |
+| --- | --- |
+| Swagger UI, `tracking_code` field | `qr123` |
+| Saved `qr_code_url` | `/q/qr123` |
+| Local browser address | `http://127.0.0.1:8000/q/qr123` |
+
+To inspect the first response without following the redirect, substitute the actual saved path in this command. A successful request records one scan.
+
+```bash
+curl -i http://127.0.0.1:8000/q/qr123
+```
 
 ---
 
@@ -1088,7 +1125,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
     {
       "qrcode_id": 57,
       "original_url": "https://example.com/about",
-      "qr_code_url": "https://loaf.example/q/qr123",
+      "qr_code_url": "/q/qr123",
       "tracking_code": "qr123",
       "title": "About Us",
       "pattern": "dot",
@@ -1113,7 +1150,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **List Notes**
 
 - Use the internal record ID as a tie-breaker for stable pagination.
-- `qr_code_url` is the public address under `/q/{tracking_code}`. Its tracking code is unique among QR codes.
+- `qr_code_url` is the saved path `/q/{tracking_code}`. Its tracking code is unique among QR codes.
 
 #### 6.3. List saved barcodes
 
@@ -1193,14 +1230,16 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Response**
 
-- `200 OK` with the resource object shown in the corresponding creation section.
+- `200 OK` with the saved resource. For example, `GET /short-links/42` returns the settings, current status and all-time click count shared across accounts. The `user_id` identifies the caller. The caller must have a matching row in `short_url_users`, including when the link is inactive or expired.
 
 ```json
 {
   "shortlink_id": 42,
+  "user_id": "3",
   "original_url": "https://example.com/about",
-  "short_link_url": "https://loaf.example/about-us",
-  "short_code": "about-us",
+  "short_link": "/loaflink/about-us",
+  "short_code": "loaflink/about-us",
+  "domain": null,
   "title": "About Us",
   "path_style": "custom",
   "custom_path": "about-us",
@@ -1215,7 +1254,8 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `404` if the record is missing or belongs to another account.
+- `404` if the record is missing or the caller has no access to it.
+- `409` if a saved short link is missing its public code or URL.
 - `422` for invalid path parameters.
 
 #### 6.5. Change a resource's status
