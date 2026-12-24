@@ -11,7 +11,7 @@ import secrets
 import string
 
 from .auth import db_dependency, user_dependency
-from ..models import Users, Barcodes, Analytics
+from ..models import Barcodes, Analytics
 
 router = APIRouter(prefix="/barcode", tags=["Bar code"])
 BAR_CODE_PATH = "/b/{tracking_code}"
@@ -87,6 +87,10 @@ class BarcodeResponse(BarcodeRequest):
     updated_at: datetime
 
 
+class BarcodeDeleteResponse(BaseModel):
+    message: str
+
+
 # --------------------------------------
 # Create a barcode
 # --------------------------------------
@@ -100,16 +104,6 @@ def create_barcode(
     user: user_dependency,
     db: db_dependency,
 ) -> BarcodeResponse:
-    # Recheck that the authenticated account still exists before saving its barcode.
-    existing_user = db.execute(
-        select(Users).where(Users.user_id == user.user_id)
-    ).scalar_one_or_none()
-    if existing_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
-
     title = request.title.strip() if request.title else None
 
     # Reuse the newest active, unexpired barcode with identical settings for this user.
@@ -219,6 +213,38 @@ def get_barcode(
     response_data = BarcodeResponse.model_validate(barcode).model_dump()
     response_data["scans"] = scans
     return BarcodeResponse(**response_data)
+
+
+# --------------------------------------
+# Delete a saved barcode
+# --------------------------------------
+@router.delete("/{barcode_id}/delete", response_model=BarcodeDeleteResponse, status_code=status.HTTP_200_OK)
+def delete_barcode(
+    user: user_dependency,
+    db: db_dependency,
+    barcode_id: int = Path(..., gt=0),
+) -> BarcodeDeleteResponse:
+    """Permanently delete a barcode owned by the signed-in user."""
+    barcode = db.execute(
+        select(Barcodes)
+        .where(
+            Barcodes.barcode_id == barcode_id,
+            Barcodes.user_id == user.user_id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if barcode is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Barcode not found or not owned by this user.",
+        )
+
+    # The database cascades deletion to this barcode's analytics events.
+    db.delete(barcode)
+    db.commit()
+    return BarcodeDeleteResponse(
+        message=f"Barcode {barcode_id} was successfully deleted by owner {user.user_id}."
+    )
 
 
 # --------------------------------------

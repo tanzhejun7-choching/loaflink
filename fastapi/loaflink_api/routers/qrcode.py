@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select
 
-from ..models import Analytics, QRcodes, Users
+from ..models import Analytics, QRcodes
 from .auth import db_dependency, user_dependency
 
 
@@ -100,6 +100,10 @@ class QRcodeResponse(QRcodeRequest):
     created_at: datetime
 
 
+class QRcodeDeleteResponse(BaseModel):
+    message: str
+
+
 # --------------------------------------
 # Create a QR code
 # --------------------------------------
@@ -114,20 +118,6 @@ def create_qrcode(
     db: db_dependency,
 ) -> QRcodeResponse:
     """Create a QR code or reuse the user's identical active configuration."""
-
-    # Confirm the authenticated account still exists before creating the resource.
-    existing_user = db.execute(
-        select(Users)
-        .where(
-            Users.user_id == user.user_id,
-        )
-    ).scalar_one_or_none()
-
-    if existing_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
 
     title = request.title.strip() if request.title else None
 
@@ -258,6 +248,38 @@ def get_qrcode(
         is_active=qrcode.is_active,
         expires_at=qrcode.expires_at,
         created_at=qrcode.created_at,
+    )
+
+
+# --------------------------------------
+# Delete a saved QR code
+# --------------------------------------
+@router.delete("/{qrcode_id}/delete", response_model=QRcodeDeleteResponse, status_code=status.HTTP_200_OK)
+def delete_qrcode(
+    user: user_dependency,
+    db: db_dependency,
+    qrcode_id: int = Path(ge=1),
+) -> QRcodeDeleteResponse:
+    """Permanently delete a QR code owned by the signed-in user."""
+    qrcode = db.execute(
+        select(QRcodes)
+        .where(
+            QRcodes.qrcode_id == qrcode_id,
+            QRcodes.user_id == user.user_id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if qrcode is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="QR code not found or not owned by this user.",
+        )
+
+    # The database cascades deletion to this QR code's analytics events.
+    db.delete(qrcode)
+    db.commit()
+    return QRcodeDeleteResponse(
+        message=f"QR code {qrcode_id} was successfully deleted by owner {user.user_id}."
     )
 
 

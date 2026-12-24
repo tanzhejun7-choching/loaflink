@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import Optional
 
 from .auth import db_dependency, user_dependency
-from ..models import Analytics, Users, ShortCodes, ShortUrls, ShortUrlUsers
+from ..models import Analytics, ShortCodes, ShortUrls, ShortUrlUsers
 
 
 router = APIRouter(
@@ -88,18 +88,16 @@ class ShortlinkResponse(ShortlinkCreate):
     short_link: str
     short_code: str
     created_at: datetime.datetime
-    user_id:str
+    created_by_user_id: int | None
+
+
+class ShortlinkDeleteResponse(BaseModel):
+    message: str
 
 @router.post("/create", response_model=ShortlinkResponse,status_code=status.HTTP_201_CREATED)
 async def create_short_url(user: user_dependency,
                        db:db_dependency,
                        request:ShortlinkCreate):
-
-    # Confirm the authenticated account still exists before creating associations.
-    query = select(Users).where(Users.user_id == user.user_id)
-    existing_user = db.execute(query).scalar_one_or_none()
-    if not existing_user:
-        raise HTTPException(status_code=404, detail="User not found")
 
     # Automatic links reuse by destination; customized links reuse by full configuration.
     existing_query = select(ShortUrls).where(
@@ -118,87 +116,98 @@ async def create_short_url(user: user_dependency,
         )
     link = db.execute(existing_query).scalar_one_or_none()
 
-    if link is None:
-        # Generate a random code or derive a readable ending from the selected style.
-        if request.path_style == PathStyle.custom:
-            short_code = request.custom_path.strip()
-        elif request.path_style == PathStyle.title:
-            short_code = (request.title or "").strip().lower().replace(" ", "-")
-        elif request.path_style == PathStyle.destination:
-            destination_host = urlsplit(request.original_url).hostname or "link"
-            short_code = destination_host.removeprefix("www.").split(".")[0].lower()
-        else:
-            alphabet = string.ascii_lowercase + string.digits
-            short_code = "".join(secrets.choice(alphabet) for _ in range(7))
-
-        if request.path_style in {PathStyle.title, PathStyle.destination}:
-            # Keep only URL-safe ASCII slug characters and cap code length.
-            short_code = "".join(
-                char if char.isalnum() or char in "-_" else "-"
-                for char in short_code
-            ).strip("-")[:64]
-            if not short_code:
-                short_code = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(7))
-
-        # The public code is the full route path, including the product prefix.
-        public_code = f"loaflink/{short_code}"
-        code_path = quote(public_code, safe="/-._~")
-        if request.domain:
-            domain = request.domain.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
-            short_link = f"https://{domain}/{code_path}"
-        else:
-            # Keep the public URL short and independent of the account using it.
-            short_link = f"/{code_path}"
-        link = ShortUrls(
-            created_by_user_id=user.user_id,
-            original_url=request.original_url,
-            short_code=public_code,
-            short_link=short_link,
-            domain=request.domain,
-            path_style=request.path_style.value,
-            custom_path=request.custom_path.strip() if request.custom_path else None,
-            title=request.title.strip() if request.title else None,
-            copy_format=request.copy_format.value,
-        )
-        db.add(link)
-        db.flush()  # Populate shortlink_id before inserting the public code row.
-        db.add(ShortCodes(short_code=public_code, shortlink_id=link.shortlink_id))
-    else:
-        # Reuse the current public ending belonging to the shared link record.
-        short_code = db.execute(
-            select(ShortCodes.short_code).where(
-                ShortCodes.shortlink_id == link.shortlink_id,
-                ShortCodes.retired_at.is_(None),
-            )
-        ).scalar_one_or_none()
-        if short_code is None:
-            raise HTTPException(status_code=409, detail="This short link has no active code")
-        if link.short_code != short_code:
-            link.short_code = short_code
-
-    # Every user who creates or reuses the link gets their own association row.
-    if db.get(ShortUrlUsers, (user.user_id, link.shortlink_id)) is None:
-        db.add(ShortUrlUsers(user_id=user.user_id, shortlink_id=link.shortlink_id))
-
     try:
+        if link is None:
+            # Generate a random code or derive a readable ending from the selected style.
+            if request.path_style == PathStyle.custom:
+                short_code = request.custom_path.strip()
+            elif request.path_style == PathStyle.title:
+                short_code = (request.title or "").strip().lower().replace(" ", "-")
+            elif request.path_style == PathStyle.destination:
+                destination_host = urlsplit(request.original_url).hostname or "link"
+                short_code = destination_host.removeprefix("www.").split(".")[0].lower()
+            else:
+                alphabet = string.ascii_lowercase + string.digits
+                short_code = "".join(secrets.choice(alphabet) for _ in range(7))
+
+            if request.path_style in {PathStyle.title, PathStyle.destination}:
+                # Keep only URL-safe ASCII slug characters and cap code length.
+                short_code = "".join(
+                    char if char.isalnum() or char in "-_" else "-"
+                    for char in short_code
+                ).strip("-")[:64]
+                if not short_code:
+                    short_code = "".join(
+                        secrets.choice(string.ascii_lowercase + string.digits)
+                        for _ in range(7)
+                    )
+
+            # The public code is the full route path, including the product prefix.
+            public_code = f"loaflink/{short_code}"
+            code_path = quote(public_code, safe="/-._~")
+            if request.domain:
+                domain = request.domain.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+                short_link = f"https://{domain}/{code_path}"
+            else:
+                # Keep the public URL short and independent of the account using it.
+                short_link = f"/{code_path}"
+            link = ShortUrls(
+                created_by_user_id=user.user_id,
+                original_url=request.original_url,
+                short_code=public_code,
+                short_link=short_link,
+                domain=request.domain,
+                path_style=request.path_style.value,
+                custom_path=request.custom_path.strip() if request.custom_path else None,
+                title=request.title.strip() if request.title else None,
+                copy_format=request.copy_format.value,
+            )
+            db.add(link)
+            # Flush assigns the record ID and can raise on a code already in use.
+            db.flush()
+            db.add(ShortCodes(short_code=public_code, shortlink_id=link.shortlink_id))
+        else:
+            # Reuse the current public ending belonging to the shared link record.
+            short_code = db.execute(
+                select(ShortCodes.short_code).where(
+                    ShortCodes.shortlink_id == link.shortlink_id,
+                    ShortCodes.retired_at.is_(None),
+                )
+            ).scalar_one_or_none()
+            if short_code is None:
+                raise HTTPException(status_code=409, detail="This short link has no active code")
+            if link.short_code != short_code:
+                link.short_code = short_code
+
+        # Every user who creates or reuses the link gets their own association row.
+        if db.get(ShortUrlUsers, (user.user_id, link.shortlink_id)) is None:
+            db.add(ShortUrlUsers(user_id=user.user_id, shortlink_id=link.shortlink_id))
+
         db.commit()
     except IntegrityError:
-        # A concurrent request may claim the same code or create the same config.
+        # Code conflicts can happen during flush or commit, including concurrent creates.
         db.rollback()
-        raise HTTPException(status_code=409, detail="Short link conflicts with an existing link")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The requested short code or link configuration is already in use.",
+        )
 
     db.refresh(link)
-    response_data = ShortlinkResponse.model_validate(link).model_dump()
-    # Return the registry's full path and identify the account making this request.
+    # `created_by_user_id` belongs to the saved link; the caller's `user_id` is
+    # represented separately by the short_url_users association row.
+    response_data = {
+        field_name: getattr(link, field_name)
+        for field_name in ShortlinkResponse.model_fields
+        if hasattr(link, field_name)
+    }
     response_data.update(
         short_code=(
             short_code
             if short_code.startswith("loaflink/")
             else f"loaflink/{short_code}"
         ),
-        user_id=str(user.user_id),
     )
-    return ShortlinkResponse(**response_data)
+    return ShortlinkResponse.model_validate(response_data)
 
 
 # --------------------------------------
@@ -211,7 +220,7 @@ class ShortlinkDetail(ShortlinkResponse):
     expires_at: datetime.datetime | None
 
 
-@router.get("/{shortlink_id}", response_model=ShortlinkDetail)
+@router.get("/{shortlink_id}/read", response_model=ShortlinkDetail)
 def get_short_url(
     user: user_dependency,
     db: db_dependency,
@@ -253,7 +262,7 @@ def get_short_url(
     )
     return ShortlinkDetail(
         shortlink_id=link.shortlink_id,
-        user_id=str(user.user_id),
+        created_by_user_id=link.created_by_user_id,
         original_url=link.original_url,
         short_link=link.short_link,
         short_code=short_code,
@@ -322,9 +331,56 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
 
 
 # --------------------------------------
-# PENDING: Update a custom short link
+# Delete a saved short link
 # --------------------------------------
-# - Creating a new configuration can create a separate short-link record while preserving the old link.
-# - Updating a shared record could change the link for every user associated with it.
-# - Changing a short code requires retiring the old code and reserving the new one in short_codes.
-# - Revisit this endpoint when edit-in-place behavior and its effect on shared users are defined.
+@router.delete("/{shortlink_id}/delete", response_model=ShortlinkDeleteResponse, status_code=status.HTTP_200_OK)
+def delete_short_link(
+    user: user_dependency,
+    db: db_dependency,
+    shortlink_id: int = Path(
+        ...,
+        ge=1,
+        description=(
+            "Only the creator can delete a custom short link. "
+            "Automatically generated short links cannot be deleted."
+        ),
+    ),
+) -> ShortlinkDeleteResponse:
+    """Delete a custom short link created by the signed-in user."""
+    # Require both custom style and original ownership for deletion.
+    shortlink = db.execute(
+        select(ShortUrls)
+        .where(
+            ShortUrls.shortlink_id == shortlink_id,
+            ShortUrls.created_by_user_id == user.user_id,
+            ShortUrls.path_style == PathStyle.custom.value,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if shortlink is None:
+        # Do not reveal whether another user's short link exists.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Custom short link not found or not deletable by this user.",
+        )
+
+    # Retire the current code before deleting its link; the registry keeps it reserved.
+    current_code = db.execute(
+        select(ShortCodes).where(
+            ShortCodes.shortlink_id == shortlink_id,
+            ShortCodes.retired_at.is_(None),
+        )
+    ).scalar_one_or_none()
+    if current_code is not None:
+        current_code.retired_at = datetime.datetime.now(datetime.timezone.utc)
+
+    # Database foreign-key actions remove account associations and click analytics.
+    db.delete(shortlink)
+    db.commit()
+
+    return ShortlinkDeleteResponse(
+        message=(
+            f"Custom short link {shortlink.short_link} was successfully deleted "
+            f"by creator {user.username}."
+        )
+    )

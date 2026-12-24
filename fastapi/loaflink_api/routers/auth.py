@@ -161,9 +161,6 @@ def get_current_user(auth: authenticated_session_dependency) -> Users:
 
 user_dependency = Annotated[Users, Depends(get_current_user)]
 
-# ========================================================================
-# API Endpoints
-# ========================================================================
 
 # --------------------------------------
 # Login and Token Management

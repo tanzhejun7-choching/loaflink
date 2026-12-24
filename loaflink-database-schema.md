@@ -9,7 +9,7 @@ Use an internal ID to read a saved record while signed in. Open the saved public
 | Operation | Example request | Database lookup or write | Analytics |
 |---|---|---|---|
 | Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and its current `short_codes` entry. Ensure the caller has a `short_url_users` row. | No click |
-| Read a short link | `GET /short-links/42` | Match `shortlink_id = 42` and the caller’s association. | Read shared `clicks` |
+| Read a short link | `GET /short-links/42/read` | Match `shortlink_id = 42` and the caller’s association. | Read shared `clicks` |
 | Follow a short link | `GET /loaflink/about-us` | Find the current `short_codes.short_code = 'loaflink/about-us'` and its destination. | One `click` for link 42 |
 | Create or reuse a QR code | `POST /qr-codes/create` | Find a matching usable record for the caller or insert into `qrcodes`. | Read `scans` |
 | Read a QR code | `GET /qr-codes/57` | Match `qrcode_id = 57` and the caller’s `user_id`. | Read `scans` |
@@ -251,7 +251,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
 
 If user 3 creates link 42 and user 5 reuses it, `short_urls.created_by_user_id` stays 3. The association table contains `(3, 42)` and `(5, 42)`. Another request by user 5 reuses the same pair. Both users see the same URL and total clicks.
 
-`GET /short-links/42` checks the association and returns the caller’s ID as `user_id`. A missing link or association returns `404`. Associated users can inspect inactive or expired links. The API returns `409` if the saved URL or current code is unavailable.
+`GET /short-links/42/read` checks the caller’s association and returns the link’s `created_by_user_id`. A missing link or association returns `404`. Associated users can inspect inactive or expired links. The API returns `409` if the saved URL or current code is unavailable.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|

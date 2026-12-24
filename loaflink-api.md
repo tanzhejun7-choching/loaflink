@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document defines the proposed FastAPI contract for the current LoafLink UI. It covers accounts, short links, QR codes, barcodes, My Loaves, Analytics, Bulk upload, and Integrations. The frontend currently runs in preview mode. Sections 3 and 4 document the current short link and QR routes alongside planned features. Section 5 describes the planned barcode routes.
+This document defines the proposed FastAPI contract for the current LoafLink UI. It covers accounts, short links, QR codes, barcodes, Analytics, Bulk upload, and Integrations. The frontend currently runs in preview mode. Sections 3 and 4 document the current short link and QR routes alongside planned features. Section 5 describes the planned barcode routes.
 
 The [database schema](./loaflink-database-schema.md) describes the underlying tables.
 
@@ -13,7 +13,7 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 | `GET`    | Read data or open a public redirect                                                | `GET /api/users/my-profile`      |
 | `POST`   | Create a resource or submit an operation such as signing in or processing a batch  | `POST /short-links/create`      |
 | `PUT`    | Replace the complete writable representation of an existing resource or its status | `PUT /api/short-links/42/status` |
-| `DELETE` | Permanently delete an item or disconnect an integration                            | `DELETE /api/short-links/42`     |
+| `DELETE` | Permanently delete an item or disconnect an integration                            | `DELETE /api/short-links/42/delete`     |
 
 ### Request and Response Conventions
 
@@ -581,12 +581,12 @@ The current route uses the submitted title. The following rules apply to a futur
 
 **Response**
 
-- `201 Created` for both new and reused links. The response identifies the current caller.
+- `201 Created` for both new and reused links. `created_by_user_id` identifies the account that originally created the shared link.
 
 ```json
 {
   "shortlink_id": 42,
-  "user_id": "3",
+  "created_by_user_id": 3,
   "original_url": "https://example.com/about",
   "short_link": "/loaflink/about-us",
   "short_code": "loaflink/about-us",
@@ -602,8 +602,7 @@ The current route uses the submitted title. The following rules apply to a futur
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `404` if the account is missing.
-- `409` if the reused link has no current code or a conflict is detected at commit.
+- `409` if the reused link has no current code, or if the requested short code or link configuration is already in use.
 - `422` for missing or invalid fields, or incompatible options.
 
 **Short Link Creation Notes**
@@ -613,7 +612,7 @@ The current route uses the submitted title. The following rules apply to a futur
 
 **Read a saved short link**
 
-Use the `shortlink_id` from the creation response with authenticated `GET /short-links/{shortlink_id}`. See [section 6.4](#64-get-a-saved-resource) for the response. Reading a link does not record a click.
+Use the `shortlink_id` from the creation response with authenticated `GET /short-links/{shortlink_id}/read`. The response contains the saved settings and current click count. Reading a link does not record a click.
 
 #### 3.2. Redirect from a short link
 
@@ -635,7 +634,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Errors**
 
-- `404` when no current code matches, including retired codes. The pending update proposal in section 3.3 would return `410` for retired codes.
+- `404` when no current code matches, including retired codes.
 - `410` for an inactive or expired link.
 
 **Redirect Notes**
@@ -643,74 +642,116 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 - The route accepts slashes in `short_code`. It looks up a current reservation in `short_codes` and also accepts legacy records stored without the `loaflink/` prefix.
 - Insert one analytics event for the successful redirect.
 
-#### 3.3. Update a custom short link
+#### 3.3. Delete a short link
 
-**Pending** — Editing a shared link could affect all associated accounts. The following proposal is not available in the current router.
+**Purpose** — Permanently delete a custom short link created by the signed-in user and its click history.
 
-**Purpose** — Replace an existing custom short link’s editable settings and keep its click history.
+**Endpoint** — `/short-links/{shortlink_id}/delete`
 
-**Endpoint** — `/short-links/{shortlink_id}`
-
-**Method** — `PUT`
+**Method** — `DELETE`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Path parameter** — `shortlink_id` is the internal ID of the user's active custom link.
+**Path parameter** — Enter only the positive `shortlink_id` from the create or detail response. For example, `DELETE /short-links/42/delete`. Only the original creator can delete a custom link; automatically generated links cannot be deleted.
 
-**Request body**
-
-```json
-{
-  "title": "About Us",
-  "copy_format": "title-link",
-  "custom_path": "efg"
-}
-```
-
-**Validation rules**
-
-Send all three fields in the table. Submit the current value for each setting you want to keep. Fields outside the table, including `original_url`, are read-only or unsupported for this request.
-
-| Field         | Nullable | Validation                                         |
-| ------------- | -------- | -------------------------------------------------- |
-| `title`       | Yes      | Text up to 80 characters. Send `null` to clear it. |
-| `copy_format` | No       | `link` or `title-link`.                            |
-| `custom_path` | No       | Non-blank ending up to 64 characters.              |
-
-**Response**
-
-- `200 OK` with the updated link and the same `shortlink_id`.
+**Response** — `200 OK` with a confirmation message.
 
 ```json
 {
-  "shortlink_id": 42,
-  "original_url": "https://example.com/about",
-  "short_link": "/loaflink/efg",
-  "short_code": "loaflink/efg",
-  "title": "About Us",
-  "copy_format": "title-link",
-  "path_style": "custom",
-  "custom_path": "efg",
-  "is_active": true,
-  "clicks": 7
+  "message": "Custom short link 42 was successfully deleted by creator 3."
 }
 ```
 
 **Errors**
 
-- `401` for an invalid session.
-- `404` if the link is missing or belongs to another user.
-- `409` if the link is inactive or expired, or the requested ending is in use or reserved.
-- `422` for a non-custom link or a missing, invalid, or unsupported field.
+- `401` for invalid or expired credentials.
+- `404` with `Custom short link not found or not deletable by this user.` if the link is missing, is not custom, or belongs to another creator.
+- `422` for an invalid `shortlink_id`.
 
-**Short Link Update Notes**
+**Delete Notes**
 
-- In My Loaves, load the current settings before editing and show a confirmation when the address changes. If the submitted ending matches the current ending, keep that code. If all three settings match, return the existing record without writing a change.
-- In one transaction, retire the previous code, assign the new code, and update the same short link record. Lock the link record and compare the submitted ending to the current one before applying the change. If the new code is unavailable, roll back the transaction and preserve the existing address.
-- The old address returns `410 Gone`. The new address uses the same resource ID, so past and future clicks appear in the same Analytics history.
-- Use the schema’s `short_codes` registry to reserve current and retired codes. Creation and updates both check these reservations.
+- A custom short link can be shared by several accounts, but only its original creator can delete it. Deleting it removes the public redirect for every associated account and deletes its click analytics.
+- The current short code is marked retired and remains reserved, so it cannot be assigned to another destination.
 
 ---
+
+#### List short link history
+
+**Purpose** — Return the short links associated with the signed-in account.
+
+**Endpoint** — `/short-links`
+
+**Method** — `GET`
+
+**Authentication** — LoafLink account access token in the Authorization header.
+
+**Query parameters and validation**
+
+| Parameter | Default      | Validation                                               |
+| --------- | ------------ | -------------------------------------------------------- |
+| `page`    | `1`          | Positive integer.                                        |
+| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
+| `sort`    | `created_at` | `created_at` or `clicks`.                                |
+| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
+
+**Response**
+
+- `200 OK`. An empty page has an empty `items` array.
+
+```json
+{
+  "page": 1,
+  "limit": 20,
+  "total": 1,
+  "items": [
+    {
+      "shortlink_id": 42,
+      "original_url": "https://example.com/about",
+      "short_link": "/loaflink/about-us",
+      "short_code": "loaflink/about-us",
+      "title": "About Us",
+      "path_style": "custom",
+      "custom_path": "about-us",
+      "copy_format": "title-link",
+      "clicks": 0,
+      "is_active": true,
+      "expires_at": null,
+      "created_at": "2026-11-29T14:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+- `401` if credentials are invalid or expired.
+- `422` for an invalid page, limit, sort field, or sort order.
+
+**List Notes**
+
+- Use the internal record ID as a tie-breaker for stable pagination.
+
+#### Change a short link's status
+
+**Status** — Planned; the current router does not implement this endpoint.
+
+**Purpose** — Temporarily disable or restore the public redirect without deleting the saved resource.
+
+**Endpoint** — `/short-links/{shortlink_id}/status`
+
+**Method** — `PUT`
+
+**Authentication** — LoafLink account access token.
+
+**Request body**
+
+```json
+{"is_active": false}
+```
+
+Set `is_active` to `false` to suspend redirects or `true` to restore them. An expired resource stays expired. This short link may be shared with other accounts, so changing its status affects the public link for everyone. Existing analytics are preserved.
+
+**Response** — `200 OK` with the updated resource.
 
 ### 4. QR Code Endpoints
 
@@ -881,15 +922,124 @@ curl -i http://127.0.0.1:8000/q/qr123
 
 ---
 
+#### List QR code history
+
+**Purpose** — Return the QR codes associated with the signed-in account.
+
+**Endpoint** — `/qr-codes`
+
+**Method** — `GET`
+
+**Authentication** — LoafLink account access token in the Authorization header.
+
+**Query parameters and validation**
+
+| Parameter | Default      | Validation                                               |
+| --------- | ------------ | -------------------------------------------------------- |
+| `page`    | `1`          | Positive integer.                                        |
+| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
+| `sort`    | `created_at` | `created_at` or `scans`.                                 |
+| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
+
+**Response**
+
+- `200 OK`. An empty page has an empty `items` array.
+
+```json
+{
+  "page": 1,
+  "limit": 20,
+  "total": 1,
+  "items": [
+    {
+      "qrcode_id": 57,
+      "original_url": "https://example.com/about",
+      "qr_code_url": "/q/qr123",
+      "tracking_code": "qr123",
+      "title": "About Us",
+      "pattern": "dot",
+      "corners": "round",
+      "color": "#007c70",
+      "frame": "border",
+      "caption": "pill",
+      "scans": 0,
+      "is_active": true,
+      "expires_at": null,
+      "created_at": "2026-11-29T14:30:00Z"
+    }
+  ]
+}
+```
+
+**Errors**
+
+- `401` if credentials are invalid or expired.
+- `422` for an invalid page, limit, sort field, or sort order.
+
+**List Notes**
+
+- Use the internal record ID as a tie-breaker for stable pagination.
+- `qr_code_url` is the saved path `/q/{tracking_code}`. Its tracking code is unique among QR codes.
+
+#### Change a QR code's status
+
+**Status** — Planned; the current router does not implement this endpoint.
+
+**Purpose** — Temporarily disable or restore the public redirect without deleting the saved resource.
+
+**Endpoint** — `/qr-codes/{qrcode_id}/status`
+
+**Method** — `PUT`
+
+**Authentication** — LoafLink account access token.
+
+**Request body**
+
+```json
+{"is_active": false}
+```
+
+Set `is_active` to `false` to suspend redirects or `true` to restore them. An expired resource stays expired. Existing analytics are preserved.
+
+**Response** — `200 OK` with the updated resource.
+
+#### Delete a QR code
+
+**Purpose** — Permanently delete a QR code owned by the signed-in user and its scan history.
+
+**Endpoint** — `/qr-codes/{qrcode_id}/delete`
+
+**Method** — `DELETE`
+
+**Authentication** — LoafLink account access token in the Authorization header.
+
+**Path parameter** — Enter only the positive `qrcode_id` from the create or detail response. For example, `DELETE /qr-codes/57/delete`.
+
+**Response** — `200 OK` with a confirmation message.
+
+```json
+{
+  "message": "QR code 57 was successfully deleted by owner 3."
+}
+```
+
+**Errors**
+
+- `401` for invalid or expired credentials.
+- `404` if the QR code does not exist or belongs to another user.
+- `422` for an invalid `qrcode_id`.
+
+Deletion removes the QR code and its associated scan analytics.
+
 ### 5. Barcode Endpoints
 
-The barcode creation and image endpoints are planned. The public redirect in section 5.3 is implemented. For an existing database, apply the [barcode path migration](./fastapi/migrations/2026_12_23_add_barcode_url.sql) to add and populate `barcodes.barcode_url`. The [caption migration](./fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) moves existing barcode text into `caption`.
+Barcode creation, detail reads, deletion, and the public redirect in section 5.3 are implemented. Barcode image rendering is planned. For an existing database, apply the [barcode path migration](./fastapi/migrations/2026_12_23_add_barcode_url.sql) to add and populate `barcodes.barcode_url`. The [caption migration](./fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) moves existing barcode text into `caption`.
 
 #### 5.1. Create a barcode
 
 **Purpose** — Create a saved Code 128 barcode and assign its tracking address.
 
-**Endpoint** — `/barcodes`
+**Endpoint** — `/barcode/create`
 
 **Method** — `POST`
 
@@ -958,6 +1108,20 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 - Save `barcode_url` as the scan path including the leading slash and prefix, for example `/b/bar456`. Return the stored path and keep the destination in `original_url`.
 - Different barcode records may share the same destination.
 
+#### Get a saved barcode
+
+**Purpose** — Read a saved barcode's settings, public URL, and current scan total.
+
+**Endpoint** — `/barcode/{barcode_id}`
+
+**Method** — `GET`
+
+**Authentication** — LoafLink account access token.
+
+**Response** — `200 OK` with the barcode fields shown in section 5.1, plus its current `scans` count.
+
+**Errors** — `401` for invalid credentials; `404` if the barcode is missing or belongs to another account; `422` for an invalid ID.
+
 #### 5.2. Get a barcode image
 
 **Purpose** — Render the saved barcode with its current style for viewing or download.
@@ -1024,126 +1188,10 @@ This public redirect is implemented in `fastapi/loaflink_api/routers/barcode.py`
 
 ---
 
-### 6. My Loaves
 
-#### 6.1. List saved short links
+#### List barcode history
 
-**Purpose** — Return the signed-in user’s short links for My Loaves.
-
-**Endpoint** — `/short-links`
-
-**Method** — `GET`
-
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Query parameters and validation**
-
-| Parameter | Default      | Validation                                               |
-| --------- | ------------ | -------------------------------------------------------- |
-| `page`    | `1`          | Positive integer.                                        |
-| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
-| `sort`    | `created_at` | `created_at` or `clicks`.                                |
-| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
-
-**Response**
-
-- `200 OK`. An empty page has an empty `items` array.
-
-```json
-{
-  "page": 1,
-  "limit": 20,
-  "total": 1,
-  "items": [
-    {
-      "shortlink_id": 42,
-      "original_url": "https://example.com/about",
-      "short_link": "/loaflink/about-us",
-      "short_code": "loaflink/about-us",
-      "title": "About Us",
-      "path_style": "custom",
-      "custom_path": "about-us",
-      "copy_format": "title-link",
-      "clicks": 0,
-      "is_active": true,
-      "expires_at": null,
-      "created_at": "2026-11-29T14:30:00Z"
-    }
-  ]
-}
-```
-
-**Errors**
-
-- `401` if credentials are invalid or expired.
-- `422` for an invalid page, limit, sort field, or sort order.
-
-**List Notes**
-
-- Use the internal record ID as a tie-breaker for stable pagination.
-
-#### 6.2. List saved QR codes
-
-**Purpose** — Return the signed-in user’s QR codes for My Loaves.
-
-**Endpoint** — `/qr-codes`
-
-**Method** — `GET`
-
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Query parameters and validation**
-
-| Parameter | Default      | Validation                                               |
-| --------- | ------------ | -------------------------------------------------------- |
-| `page`    | `1`          | Positive integer.                                        |
-| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
-| `sort`    | `created_at` | `created_at` or `scans`.                                 |
-| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
-
-**Response**
-
-- `200 OK`. An empty page has an empty `items` array.
-
-```json
-{
-  "page": 1,
-  "limit": 20,
-  "total": 1,
-  "items": [
-    {
-      "qrcode_id": 57,
-      "original_url": "https://example.com/about",
-      "qr_code_url": "/q/qr123",
-      "tracking_code": "qr123",
-      "title": "About Us",
-      "pattern": "dot",
-      "corners": "round",
-      "color": "#007c70",
-      "frame": "border",
-      "caption": "pill",
-      "scans": 0,
-      "is_active": true,
-      "expires_at": null,
-      "created_at": "2026-11-29T14:30:00Z"
-    }
-  ]
-}
-```
-
-**Errors**
-
-- `401` if credentials are invalid or expired.
-- `422` for an invalid page, limit, sort field, or sort order.
-
-**List Notes**
-
-- Use the internal record ID as a tie-breaker for stable pagination.
-- `qr_code_url` is the saved path `/q/{tracking_code}`. Its tracking code is unique among QR codes.
-
-#### 6.3. List saved barcodes
-
-**Purpose** — Return the signed-in user’s barcodes for My Loaves.
+**Purpose** — Return the barcodes associated with the signed-in account.
 
 **Endpoint** — `/barcodes`
 
@@ -1201,139 +1249,59 @@ This public redirect is implemented in `fastapi/loaflink_api/routers/barcode.py`
 - Use the internal record ID as a tie-breaker for stable pagination.
 - `barcode_url` is the saved path `/b/{tracking_code}`. Its tracking code is unique among barcodes. The UI labels `title` as **Barcode name**.
 
-#### 6.4. Get a saved resource
+#### Change a barcode's status
 
-**Purpose** — Read one saved item, including its design or sharing settings.
+**Status** — Planned; the current router does not implement this endpoint.
 
-**Endpoint** — `/{resource_type}/{resource_id}`
+**Purpose** — Temporarily disable or restore the public redirect without deleting the saved resource.
 
-**Method** — `GET`
-
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Path parameters and validation**
-
-| Parameter       | Validation                                                          |
-| --------------- | ------------------------------------------------------------------- |
-| `resource_type` | `short-links`, `qr-codes`, or `barcodes`.                           |
-| `resource_id`   | Positive internal integer record ID for the selected resource type. |
-
-**Response**
-
-- `200 OK` with the saved resource. For example, `GET /short-links/42` returns the settings, current status and all-time click count shared across accounts. The `user_id` identifies the caller. The caller must have a matching row in `short_url_users`, including when the link is inactive or expired.
-
-```json
-{
-  "shortlink_id": 42,
-  "user_id": "3",
-  "original_url": "https://example.com/about",
-  "short_link": "/loaflink/about-us",
-  "short_code": "loaflink/about-us",
-  "domain": null,
-  "title": "About Us",
-  "path_style": "custom",
-  "custom_path": "about-us",
-  "copy_format": "title-link",
-  "clicks": 0,
-  "is_active": true,
-  "expires_at": null,
-  "created_at": "2026-11-29T14:30:00Z"
-}
-```
-
-**Errors**
-
-- `401` if credentials are invalid or expired.
-- `404` if the record is missing or the caller has no access to it.
-- `409` if a saved short link is missing its public code or URL.
-- `422` for invalid path parameters.
-
-#### 6.5. Change a resource's status
-
-**Purpose** — Set the desired active status of an existing short link, QR code, or barcode.
-
-**Endpoint** — `/{resource_type}/{resource_id}/status`
+**Endpoint** — `/barcodes/{barcode_id}/status`
 
 **Method** — `PUT`
 
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Path parameters and validation**
-
-| Parameter       | Validation                                                          |
-| --------------- | ------------------------------------------------------------------- |
-| `resource_type` | `short-links`, `qr-codes`, or `barcodes`.                           |
-| `resource_id`   | Positive internal integer record ID for the selected resource type. |
+**Authentication** — LoafLink account access token.
 
 **Request body**
 
 ```json
-{
-  "is_active": false
-}
+{"is_active": false}
 ```
 
-**Validation rules**
+Set `is_active` to `false` to suspend redirects or `true` to restore them. An expired resource stays expired. Existing analytics are preserved.
 
-| Field       | Required | Nullable | Validation                                                                      |
-| ----------- | -------- | -------- | ------------------------------------------------------------------------------- |
-| `is_active` | Yes      | No       | Boolean. Send `true` to enable the item or `false` to suspend public redirects. |
+**Response** — `200 OK` with the updated resource.
 
-Send exactly one field, `is_active`. Missing or extra fields and non-boolean values return `422`.
+#### Delete a barcode
 
-**Response**
+**Purpose** — Permanently delete a barcode owned by the signed-in user and its scan history.
 
-- `200 OK` with the updated resource.
-
-**Errors**
-
-- `401` for an invalid session.
-- `404` if the resource is missing or belongs to another account.
-- `422` for invalid path parameters or a missing, invalid, or unsupported request field.
-
-**Status Change Notes**
-
-- Changing `is_active` preserves the resource ID, expiry, and analytics events.
-- A repeat request with the saved value returns the current resource without changing its timestamps. Enabling an expired item leaves its expiry in place.
-
-#### 6.6. Permanently delete a resource
-
-**Purpose** — Permanently remove an owned item and its associated analytics events.
-
-**Endpoint** — `/{resource_type}/{resource_id}`
+**Endpoint** — `/barcode/{barcode_id}/delete`
 
 **Method** — `DELETE`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Path parameters and validation**
+**Path parameter** — Enter only the positive `barcode_id` from the create or detail response. For example, `DELETE /barcode/68/delete`.
 
-| Parameter       | Validation                                                          |
-| --------------- | ------------------------------------------------------------------- |
-| `resource_type` | `short-links`, `qr-codes`, or `barcodes`.                           |
-| `resource_id`   | Positive internal integer record ID for the selected resource type. |
+**Response** — `200 OK` with a confirmation message.
 
-**Response**
-
-- `204 No Content`.
+```json
+{
+  "message": "Barcode 68 was successfully deleted by owner 3."
+}
+```
 
 **Errors**
 
-- `401` if credentials are invalid or expired.
-- `404` if the record is missing or belongs to another account.
-- `422` for invalid path parameters.
+- `401` for invalid or expired credentials.
+- `404` if the barcode does not exist or belongs to another user.
+- `422` for an invalid `barcode_id`.
 
-**Permanent Deletion Notes**
+Deletion removes the barcode and its associated scan analytics.
 
-- My Loaves asks for explicit confirmation before calling this endpoint.
-- Deletion removes the item and its associated analytics events.
-- The former public address returns `404`, or `410` if the code is separately reserved as retired.
+### 6. Analytics
 
----
-
-### 7. Analytics
-
-#### 7.1. Get the analytics overview
+#### 6.1. Get the analytics overview
 
 **Purpose** — Return totals, daily activity, and top resources across resources owned by the signed-in account.
 
@@ -1422,7 +1390,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 - **Deactivation and deletion.** Deactivation preserves past events. Permanent deletion removes the item and its events from subsequent reports.
 - **Visitor breakdowns.** Group events by source, browser, and device when available. Group missing attributes separately as unknown.
 
-#### 7.2. Get short link analytics
+#### 6.2. Get short link analytics
 
 **Purpose** — Inspect clicks and visitor breakdowns for one owned short link.
 
@@ -1495,7 +1463,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 - `404` if the record is missing or belongs to another account.
 - `422` for an invalid ID or date range, including a range with only one date.
 
-#### 7.3. Get QR code analytics
+#### 6.3. Get QR code analytics
 
 **Purpose** — Inspect scans and visitor breakdowns for one owned QR code.
 
@@ -1568,7 +1536,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 - `404` if the record is missing or belongs to another account.
 - `422` for an invalid ID or date range, including a range with only one date.
 
-#### 7.4. Get barcode analytics
+#### 6.4. Get barcode analytics
 
 **Purpose** — Inspect scans and visitor breakdowns for one owned barcode.
 
@@ -1643,9 +1611,9 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 
 ---
 
-### 8. Bulk Upload
+### 7. Bulk Upload
 
-#### 8.1. Review a batch
+#### 7.1. Review a batch
 
 **Purpose** — Validate upload or paste input and identify which rows can be processed.
 
@@ -1742,7 +1710,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 - The frontend splits pasted URLs on commas and sends one object per input entry.
 - Review validates input and returns feedback before any resources are created.
 
-#### 8.2. Start batch processing
+#### 7.2. Start batch processing
 
 **Purpose** — Queue a reviewed batch and return a job ID for progress tracking.
 
@@ -1779,7 +1747,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 | `batch_defaults` | No       | No       | Object with output settings that fill blank fields, using the same rules as batch review. Omit it when no shared overrides are needed. |
 | `rows`           | Yes      | No       | Nonempty array of objects. Each object must include a unique positive source row number in `row`.                                      |
 
-Validate the request envelope before queuing the job. During processing, revalidate each row using the same field and default rules as batch review. Report individual row failures in section 8.4.
+Validate the request envelope before queuing the job. During processing, revalidate each row using the same field and default rules as batch review. Report individual row failures in section 7.4.
 
 **Response**
 
@@ -1797,7 +1765,7 @@ Validate the request envelope before queuing the job. During processing, revalid
 - `409` if the key was already used for a different payload by the same account.
 - `422` for a missing key or invalid batch envelope.
 
-#### 8.3. Get batch progress
+#### 7.3. Get batch progress
 
 **Endpoint** — `/bulk/jobs/{job_id}`
 
@@ -1832,11 +1800,11 @@ Validate the request envelope before queuing the job. During processing, revalid
 
 **Progress Notes**
 
-- Job status applies to the whole batch. It is `queued` before processing starts, `processing` while the batch is underway, and `completed` when every row has a final outcome, including when some or all rows fail. Query section 8.4 for individual row statuses.
+- Job status applies to the whole batch. It is `queued` before processing starts, `processing` while the batch is underway, and `completed` when every row has a final outcome, including when some or all rows fail. Query section 7.4 for individual row statuses.
 - The progress bar uses `processed / total`. The processed count is the sum of created, reused, and failed rows.
 - Poll progress and visible row results about every two seconds while the batch is active. Fetch the final rows when the job completes, then stop polling. Keep the job ID in the progress page URL so a reload can resume tracking.
 
-#### 8.4. List batch rows
+#### 7.4. List batch rows
 
 **Endpoint** — `/bulk/jobs/{job_id}/rows`
 
@@ -1897,9 +1865,9 @@ Validate the request envelope before queuing the job. During processing, revalid
 
 ---
 
-### 9. Integrations
+### 8. Integrations
 
-#### 9.1. List supported integrations
+#### 8.1. List supported integrations
 
 **Purpose** — Show the app catalog on the Integrations page.
 
@@ -1932,7 +1900,7 @@ Validate the request envelope before queuing the job. During processing, revalid
 
 The catalog lists each app’s available scopes. A connected app can use the subset approved by the user.
 
-#### 9.2. List active app grants
+#### 8.2. List active app grants
 
 **Purpose** — Show which applications the user connected and the access they granted.
 
@@ -1966,7 +1934,7 @@ The catalog lists each app’s available scopes. A connected app can use the sub
 
 Return grants with `revoked_at = null`. Do not include token values or token digests.
 
-#### 9.3. Start app authorization
+#### 8.3. Start app authorization
 
 **Purpose** — Present the requested permissions and begin the app connection.
 
@@ -2004,7 +1972,7 @@ Return grants with `revoked_at = null`. Do not include token values or token dig
 - Use one active PostgreSQL grant per user and app. Store the short-lived authorization code in Redis by its digest. Bind it to the approved grant, registered app, callback, scopes, and any PKCE challenge.
 - If the authorization code store is unavailable, return `503` and ask the user to retry authorization.
 
-#### 9.4. Issue or refresh an app token
+#### 8.4. Issue or refresh an app token
 
 **Purpose** — Exchange an authorization code or refresh an active integration connection.
 
@@ -2052,7 +2020,7 @@ grant_type=refresh_token&client_id=zapier&refresh_token=example_app_refresh_toke
 - Check the authorization code’s bindings and atomically consume it in Redis before issuing tokens. Recheck the active grant and approved scopes in the PostgreSQL transaction that issues tokens. If an exchange fails after consuming the code, start a new authorization.
 - A missing, expired, or consumed code returns `400` with `invalid_grant`. App tokens and their digests are managed in PostgreSQL. Refresh checks the active grant and rotates the refresh token in one transaction.
 
-#### 9.5. Disconnect an app
+#### 8.5. Disconnect an app
 
 **Purpose** — Revoke one connected application and block its existing tokens.
 
