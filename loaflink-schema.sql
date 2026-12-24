@@ -97,6 +97,7 @@ CREATE TABLE short_urls (
     CONSTRAINT short_urls_copy_format_check CHECK (copy_format IN ('link', 'title-link'))
 );
 
+-- Deleting a short_urls row removes its account associations.
 CREATE TABLE short_url_users (
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     shortlink_id INTEGER NOT NULL REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
@@ -123,6 +124,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
         copy_format
     ) WHERE path_style <> 'automatic' AND is_active;
 
+-- The API retires the current code before deleting short_urls; SET NULL keeps the reservation.
 CREATE TABLE short_codes (
     short_code TEXT,
     shortlink_id INTEGER REFERENCES short_urls(shortlink_id) ON DELETE SET NULL,
@@ -224,6 +226,7 @@ COMMENT ON COLUMN barcodes.barcode_url IS 'Public scan path including /b/, e.g. 
 CREATE INDEX IF NOT EXISTS idx_bar_owner_date
     ON barcodes (user_id, created_at);
 
+-- Deleting a short link, QR code, or barcode cascades to its analytics events.
 CREATE TABLE analytics (
     event_id BIGSERIAL,
     shortlink_id INTEGER CONSTRAINT analytics_shortlink_id_fkey

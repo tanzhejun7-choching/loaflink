@@ -1,6 +1,6 @@
 # LoafLink Database Schema
 
-This reference describes the [PostgreSQL schema](loaflink-schema.sql) and how the current [short link](fastapi/loaflink_api/routers/shorturl.py) and [QR code](fastapi/loaflink_api/routers/qrcode.py) routes use it. The [API documentation](loaflink-api.md) also covers planned features.
+This reference describes the [PostgreSQL schema](loaflink-schema.sql) and how the current [short link](fastapi/loaflink_api/routers/shorturl.py), [QR code](fastapi/loaflink_api/routers/qrcode.py), and [barcode](fastapi/loaflink_api/routers/barcode.py) routes use it. The [API documentation](loaflink-api.md) also covers planned features.
 
 ## Short links, QR codes and barcodes at a glance
 
@@ -8,18 +8,22 @@ Use an internal ID to read a saved record while signed in. Open the saved public
 
 | Operation | Example request | Database lookup or write | Analytics |
 |---|---|---|---|
-| Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and its current `short_codes` entry. Ensure the caller has a `short_url_users` row. | No click |
+| Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and the current `short_codes` entry. Add the caller to `short_url_users`. | No click |
 | Read a short link | `GET /short-links/42/read` | Match `shortlink_id = 42` and the caller’s association. | Read shared `clicks` |
+| Delete a custom short link | `DELETE /short-links/42/delete` | Require `created_by_user_id = caller`; retire its code, then delete the link. | Click rows cascade on delete |
 | Follow a short link | `GET /loaflink/about-us` | Find the current `short_codes.short_code = 'loaflink/about-us'` and its destination. | One `click` for link 42 |
 | Create or reuse a QR code | `POST /qr-codes/create` | Find a matching usable record for the caller or insert into `qrcodes`. | Read `scans` |
 | Read a QR code | `GET /qr-codes/57` | Match `qrcode_id = 57` and the caller’s `user_id`. | Read `scans` |
+| Delete a QR code | `DELETE /qr-codes/57/delete` | Match `qrcode_id = 57` and the caller’s `user_id`, then delete it. | Scan rows cascade on delete |
 | Open a QR code | `GET /q/qr123` | Find `qrcodes.qr_code_url = '/q/qr123'`. | One `scan` for QR code 57 |
-| Create a barcode (planned) | `POST /barcodes` | Save `tracking_code = 'bar456'` and `barcode_url = '/b/bar456'` in `barcodes`. | No scan |
-| Open a barcode (planned) | `GET /b/bar456` | Find `barcodes.barcode_url = '/b/bar456'`. | One `scan` for barcode 68 |
+| Create or reuse a barcode | `POST /barcode/create` | Save or reuse a barcode owned by the caller. | Read `scans` |
+| Read a barcode | `GET /barcode/68` | Match `barcode_id = 68` and the caller’s `user_id`. | Read `scans` |
+| Delete a barcode | `DELETE /barcode/68/delete` | Match `barcode_id = 68` and the caller’s `user_id`, then delete it. | Scan rows cascade on delete |
+| Open a barcode | `GET /b/bar456` | Find `barcodes.barcode_url = '/b/bar456'`. | One `scan` for barcode 68 |
 
 **Swagger examples**
 
-For the two detail routes, enter `42` or `57` in the ID field. For the short link redirect, enter `loaflink/about-us` in `short_code`. For the QR redirect, enter `qr123` in `tracking_code` because the route supplies `/q/`. Replace these examples with values from your creation response.
+For short-link read and delete, use `42` as `shortlink_id`; delete only succeeds for a custom link created by the caller. For QR and barcode read/delete, use the corresponding owned record ID. For public redirects, use `loaflink/about-us` in `short_code`, `qr123` in the QR `tracking_code`, or `bar456` in the barcode `tracking_code`. Replace these examples with values from the creation response.
 
 [Short link storage](#table-short_urls) · [Account associations](#table-short_url_users) · [Code reservations](#table-short_codes) · [QR storage and migration](#table-qrcodes) · [Barcode storage and migration](#table-barcodes) · [Analytics](#table-analytics)
 
@@ -157,7 +161,7 @@ For a link to `https://example.com/about`, the ending `about-us` produces the pu
 | domain | TEXT | Max 253 characters | Optional requested domain from the designer (e.g., `loaf.example`) |
 | path_style | TEXT | NOT NULL DEFAULT 'automatic', Max 20 characters | Link ending mode: `automatic`, `title`, `destination`, or `custom` |
 | custom_path | TEXT | Max 64 characters | The API requires a nonblank ending for `custom`. Omit it or send `null` for all other styles. |
-| title | TEXT | Max 80 characters | Optional link title for My Loaves, sharing, and the title-based ending (e.g., `My Website`) |
+| title | TEXT | Max 80 characters | Optional link title for saved-resource history, sharing, and the title-based ending (e.g., `My Website`) |
 | copy_format | TEXT | NOT NULL DEFAULT 'link', Max 20 characters | Sharing format: `link` or `title-link` |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
 | expires_at | TIMESTAMPTZ |  | Optional expiration time |
@@ -247,11 +251,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
 
 ### Table: **short_url_users**
 
-**Purpose** — Records which accounts can read a shared short link. Clicks belong to the shared `shortlink_id`.
+**Purpose** — Records which accounts can read a shared short link. Clicks belong to the shared `shortlink_id`. Deleting the link cascades to these association rows; only the original creator may call the custom-link DELETE endpoint.
 
 If user 3 creates link 42 and user 5 reuses it, `short_urls.created_by_user_id` stays 3. The association table contains `(3, 42)` and `(5, 42)`. Another request by user 5 reuses the same pair. Both users see the same URL and total clicks.
 
-`GET /short-links/42/read` checks the caller’s association and returns the link’s `created_by_user_id`. A missing link or association returns `404`. Associated users can inspect inactive or expired links. The API returns `409` if the saved URL or current code is unavailable.
+`GET /short-links/42/read` checks the caller’s association and returns the link’s `created_by_user_id`. A missing link or association returns `404`. Associated users can inspect inactive or expired links. `DELETE /short-links/42/delete` is limited to the original creator and custom links; it retires the current code before removing the shared link. The API returns `409` if the saved URL or current code is unavailable.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
@@ -263,7 +267,7 @@ If user 3 creates link 42 and user 5 reuses it, `short_urls.created_by_user_id` 
 - UNIQUE INDEX `short_url_users_pkey` on `(user_id, shortlink_id)`
   - **Use case**. Prevent duplicate account-to-link associations.
 - INDEX `idx_short_url_users_user_date` on `(user_id, created_at DESC)`
-  - **Use case**. List a user’s newest links in My Loaves.
+  - **Use case**. List a user’s newest saved links.
 - INDEX `idx_short_url_users_link` on `(shortlink_id, user_id)`
   - **Use case**. Find all accounts associated with one shared link.
 
@@ -364,6 +368,7 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
 
 - `GET /qr-codes/{qrcode_id}` takes a positive integer and returns the saved settings, status, timestamps and all-time scan total. An unknown ID or a record owned by another user returns `404`. The owner can still inspect an inactive or expired record.
 - `GET /q/{tracking_code}` is public. The router matches the path against `qrcodes.qr_code_url`. Unknown paths return `404`. Disabled records and records with `expires_at <= now` return `410`. Neither response adds an analytics row.
+- `DELETE /qr-codes/{qrcode_id}/delete` requires the authenticated owner. Deleting the QR row cascades to its `analytics` scan events. The tracking code is not held in a separate reservation table, so deleting the row makes that unique value available again.
 - A successful redirect commits one `scan` event for the matching `qrcode_id` and returns `302 Found` with `Cache-Control: no-store`. Register this route before the catch-all short link route in [main.py](fastapi/loaflink_api/main.py).
 - Image rendering is pending. The saved path identifies the scan endpoint. To render a QR image, resolve it against the public host, for example `https://loaf.example/q/qr123`. Keep the host out of the stored path so local development URLs stay out of production records.
 
@@ -392,7 +397,7 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
 | tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend (e.g., `qr123`) |
 | qr_code_url | TEXT | NOT NULL UNIQUE | Tracking path saved at creation (e.g., `/q/qr123`) |
-| title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
+| title | TEXT | Max 80 characters | Optional label for saved-resource history and Analytics (e.g., `My Website`) |
 | pattern | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Module shape: `square`, `round`, or `dot` |
 | corners | TEXT | NOT NULL DEFAULT 'square', Max 20 characters | Corner markers can be `square` or `round`. |
 | color | TEXT | NOT NULL DEFAULT '#6b321d', Max 7 characters | Ink color from the designer palette (e.g., `#007c70` for Teal) |
@@ -411,8 +416,8 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
   - **Use case**. Prevent two QR codes from sharing the same tracking code.
 - UNIQUE INDEX `qrcodes_qr_code_url_key` on `qr_code_url` keeps each tracking path unique.
   - **Use case**. Look up the scanned QR code by its full request path (e.g., `/q/qr123`) before redirecting to `original_url`.
-- INDEX `idx_qr_owner_date` on `(user_id, created_at)` for date sorting in My Loaves
-  - **Use case**. Show a user’s most recently created QR codes in My Loaves.
+- INDEX `idx_qr_owner_date` on `(user_id, created_at)` for date sorting in saved-resource history
+  - **Use case**. Show a user’s most recently created QR codes in saved-resource history.
 
 **SQL for creating the table:**
 
@@ -471,7 +476,7 @@ For an existing database, run the [barcode path migration](fastapi/migrations/20
 
 The [barcode caption migration](fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) copies nonblank custom text into `caption`, even when the old style was hidden. Without custom text, a hidden caption becomes `NULL` and a visible caption becomes `Scan me`. The migration removes the old style choices and the separate text column in one transaction.
 
-The [planned barcode endpoints](loaflink-api.md#5-barcode-endpoints) will save `/b/bar456` as `barcode_url` when creating a barcode with `tracking_code = 'bar456'`. The public redirect will use this path to find the saved `original_url`. The image renderer will encode the absolute scan URL.
+The implemented barcode create (`POST /barcode/create`), detail (`GET /barcode/{barcode_id}`), delete (`DELETE /barcode/{barcode_id}/delete`) and public redirect endpoints save and use `/b/bar456` as `barcode_url` for `tracking_code = 'bar456'`. Deleting a barcode requires its owner and cascades to its scan events. Deletion removes the unique tracking-code value too, so a future generated code could reuse it. The image renderer is still planned and will encode the absolute scan URL.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
@@ -480,7 +485,7 @@ The [planned barcode endpoints](loaflink-api.md#5-barcode-endpoints) will save `
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
 | tracking_code | TEXT | NOT NULL UNIQUE, Max 64 characters | Public identifier assigned by the backend for the barcode tracking route (e.g., `bar456`) |
 | barcode_url | TEXT | NOT NULL UNIQUE | Public scan path saved at creation (e.g., `/b/bar456`) |
-| title | TEXT | Max 80 characters | Optional label for My Loaves and Analytics (e.g., `My Website`) |
+| title | TEXT | Max 80 characters | Optional label for saved-resource history and Analytics (e.g., `My Website`) |
 | height | TEXT | NOT NULL DEFAULT 'standard', Max 20 characters | Bar height: `short`, `standard`, or `tall` |
 | color | TEXT | NOT NULL DEFAULT '#000000', Max 7 characters | Ink color from the designer palette (e.g., `#007c70` for Teal) |
 | frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style, either `none` or `border` |
@@ -497,8 +502,8 @@ The [planned barcode endpoints](loaflink-api.md#5-barcode-endpoints) will save `
 - UNIQUE INDEX `bar_tracking_code_key` on `tracking_code`, created by the uniqueness constraint
   - Prevent two barcodes from sharing the same tracking code.
 - UNIQUE INDEX `barcodes_barcode_url_key` on `barcode_url` keeps each scan path unique and supports redirect lookups.
-- INDEX `idx_bar_owner_date` on `(user_id, created_at)` for date sorting in My Loaves
-  - **Use case**. Show a user’s most recently created barcodes in My Loaves.
+- INDEX `idx_bar_owner_date` on `(user_id, created_at)` for date sorting in saved-resource history
+  - **Use case**. Show a user’s most recently created barcodes in saved-resource history.
 
 **SQL for creating the table:**
 
@@ -646,7 +651,7 @@ For visitor metadata, `device_type = 'mobile'` passes and `device_type = 'phone'
 | View | Data used |
 |------|-----------|
 | Overview totals and daily activity | Filter by short link association or QR and barcode ownership. Count events by format and UTC calendar day within the requested range. |
-| My Loaves activity counts | Count events for each accessible resource across all dates. Items without events return zero. |
+| Saved-resource history counts | Count events for each accessible resource across all dates. Items without events return zero. |
 | Resource counts | Count the user’s rows in `short_url_users`, `qrcodes` and `barcodes`, including resources with zero events. |
 | Previous period | Run the same query for the preceding range of equal length. |
 | Top links and codes | Group events in the selected period by resource and sort by event count. |
@@ -914,7 +919,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 **Relationship 1: User-to-Resource**
 
 - A user can own many QR codes and barcodes through `user_id`. Short links use `short_url_users` for shared access.
-- My Loaves can use `short_url_users.created_at` to show when the caller saved a link. The detail response uses `short_urls.created_at` for the original creation time.
+- Saved-resource history can use `short_url_users.created_at` to show when the caller associated a link. The detail response uses `short_urls.created_at` for the original creation time.
 - Deleting an account removes its link associations and clears its `created_by_user_id` references. Other accounts keep their associations. QR and barcode ownership foreign keys block account deletion while those resources reference the user.
 
 **Relationship 2: Resource-to-Analytics**
@@ -954,14 +959,14 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - An eligible account has at most one current reset link. A new request replaces both reset fields in `users`. Lock the account row and recheck the digest and expiry before changing the password. Clear both reset fields and revoke website sessions in the same transaction. A signed-in password change also clears pending reset credentials and revokes website sessions.
 2. **Short-link customization**
    - [Short link creation](#table-short_urls) writes the full code to both `short_urls.short_code` and `short_codes.short_code`. The URL in `short_link` includes a leading slash and an optional HTTPS host. A reused link keeps its saved URL.
-   - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_codes) controls public routing. Before permanent deletion, remove or retire the current reservation so that the foreign key can be cleared.
+   - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_codes) controls public routing. Before permanent deletion, the API retires the current code; `ON DELETE SET NULL` then clears its link ID while preserving the reservation.
 3. **QR code and barcode generation**
-   - [QR creation and reads](#table-qrcodes) return the path stored in `qr_code_url`. Each QR record has its own tracking code and scan history. The planned [barcode creation route](loaflink-api.md#51-create-a-barcode) will store `/b/{tracking_code}` in `barcode_url`. The public barcode redirect is implemented and records scans against `barcode_id`.
+   - QR and barcode creation and detail routes return their saved public paths. QR codes use `qr_code_url`; barcodes use `barcode_url`. Their delete routes require the owning user and cascade to the resource's analytics rows.
    - All three QR handlers use synchronous `def` with SQLAlchemy `Session`. Route parameters use one line each and four spaces of indentation. The create and detail handlers build their responses inline. Inside `db.execute()`, put `select()`, `.where()` and each filter on separate lines. Use `.scalar_one_or_none()` for a single record and `.scalar_one()` for a count.
    - Planned image rendering will encode the absolute tracking address and apply the saved design. QR codes use `caption` to style “Scan me” or hide it with `none`. Barcodes display the text in `caption` and omit it when the value is `NULL`.
 4. **History and analytics**
    - Use UTC for Analytics date filters and daily totals. Convert the selected start date and the day after the selected end date to timestamp bounds, then filter using `event_date >= start` and `event_date < end`. Group daily counts in the same time zone.
-   - My Loaves lists active and inactive resources. Set `is_active` to enable or suspend public redirects.
+   - Saved-resource history lists active and inactive resources. Set `is_active` to enable or suspend public redirects.
    - Public redirects require an enabled, unexpired resource. Inactive and expired resources return `410 Gone`. Changing active status preserves existing events.
    - Insert one analytics row per successful redirect. Count event rows for totals and rankings. The three resource tables store no per-resource counters. If reporting becomes slow at higher volumes, add a rebuildable daily summary derived from events.
    - The QR redirect stores only the referring hostname and ignores malformed referrers. The short link redirect currently stores the raw referrer and user agent. See [analytics](#table-analytics) for the fields each route populates. Group missing metadata as “Unknown” in reports.
