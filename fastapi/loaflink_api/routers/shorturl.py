@@ -91,7 +91,9 @@ class ShortlinkResponse(ShortlinkCreate):
     created_by_user_id: int | None
 
 
-
+# --------------------------------------
+# Create a short URL
+# --------------------------------------
 @router.post("/create", response_model=ShortlinkResponse,status_code=status.HTTP_201_CREATED)
 async def create_short_url(user: user_dependency,
                        db:db_dependency,
@@ -177,7 +179,8 @@ async def create_short_url(user: user_dependency,
             if link.short_code != short_code:
                 link.short_code = short_code
 
-        # Every user who creates or reuses the link gets their own association row.
+        # ADDED: Track this caller's saved link separately from the shared short_urls row.
+        # The composite key prevents duplicates; the database fills created_at on insert.
         if db.get(ShortUrlUsers, (user.user_id, link.shortlink_id)) is None:
             db.add(ShortUrlUsers(user_id=user.user_id, shortlink_id=link.shortlink_id))
 
@@ -207,10 +210,10 @@ async def create_short_url(user: user_dependency,
     )
     return ShortlinkResponse.model_validate(response_data)
 
+# ----------------------------------------------
+# Get all short links saved by the current user
+# ----------------------------------------------
 
-# --------------------------------------
-# Get a short URL
-# --------------------------------------
 class ShortlinkDetail(ShortlinkResponse):
     title: str | None = Field(default=None, max_length=80)
     clicks: int = Field(ge=0)
@@ -218,6 +221,77 @@ class ShortlinkDetail(ShortlinkResponse):
     expires_at: datetime.datetime | None
 
 
+@router.get("/all/detail", status_code=status.HTTP_200_OK, response_model=list[ShortlinkDetail],)
+def get_all_shortlinks(
+    user: user_dependency,
+    db: db_dependency,
+):
+
+    click_counts = (
+        select(
+            Analytics.shortlink_id.label("shortlink_id"),
+            func.count(Analytics.event_id).label("clicks"),
+        )
+        .where(Analytics.event_type == "click")
+        .group_by(Analytics.shortlink_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(ShortUrls, func.coalesce(click_counts.c.clicks, 0))
+        .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
+        .outerjoin(click_counts, click_counts.c.shortlink_id == ShortUrls.shortlink_id)
+        .where(ShortUrlUsers.user_id == user.user_id)
+        .order_by(ShortUrls.created_at.desc(), ShortUrls.shortlink_id.desc())
+    ).all()
+
+    # A list endpoint returns an empty list when this user has no saved links.
+    if not rows:
+        return []
+
+    # Fetch fallback codes in one query for legacy links missing short_urls.short_code.
+    shortlink_ids = [link.shortlink_id for link, _ in rows]
+    registry_codes = db.execute(
+        select(ShortCodeRegistry.shortlink_id, ShortCodeRegistry.short_code).where(
+            ShortCodeRegistry.shortlink_id.in_(shortlink_ids),
+            ShortCodeRegistry.retired_at.is_(None),
+        )
+    ).all()
+    codes_by_link_id = {shortlink_id: code for shortlink_id, code in registry_codes}
+
+    response_items = []
+    for link, clicks in rows:
+        # Prefer the saved field and use the registry for legacy records only.
+        short_code = link.short_code or codes_by_link_id.get(link.shortlink_id)
+        if not short_code or not link.short_link:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Short link {link.shortlink_id} is missing its public code or URL",
+            )
+        if not short_code.startswith("loaflink/"):
+            short_code = f"loaflink/{short_code}"
+
+        # Validate ORM fields, then add the count and other detail-only fields.
+        response_data = ShortlinkCreate.model_validate(
+            link,
+            from_attributes=True,
+        ).model_dump()
+        response_data.update(
+            shortlink_id=link.shortlink_id,
+            short_link=link.short_link,
+            short_code=short_code,
+            created_at=link.created_at,
+            created_by_user_id=link.created_by_user_id,
+            clicks=clicks,
+            is_active=link.is_active,
+            expires_at=link.expires_at,
+        )
+        response_items.append(ShortlinkDetail(**response_data))
+
+    return response_items
+
+# --------------------------------------
+# Get a short URL
+# --------------------------------------
 @router.get("/{shortlink_id}/detail", response_model=ShortlinkDetail)
 def get_short_url(
     user: user_dependency,
@@ -258,23 +332,19 @@ def get_short_url(
             Analytics.event_type == "click",
         )
     )
-    return ShortlinkDetail(
+    # Convert the SQLAlchemy object to validated response fields, then add GET-only data.
+    response_data = ShortlinkCreate.model_validate(link, from_attributes=True).model_dump()
+    response_data.update(
         shortlink_id=link.shortlink_id,
-        created_by_user_id=link.created_by_user_id,
-        original_url=link.original_url,
         short_link=link.short_link,
         short_code=short_code,
-        title=link.title,
-        path_style=link.path_style,
-        custom_path=link.custom_path,
-        copy_format=link.copy_format,
-        domain=link.domain,
-        clicks=clicks,
+        created_at=link.created_at,
+        created_by_user_id=link.created_by_user_id,
+        clicks=clicks or 0,
         is_active=link.is_active,
         expires_at=link.expires_at,
-        created_at=link.created_at,
     )
-
+    return ShortlinkDetail(**response_data)
 
 # --------------------------------------
 # Redirect from a short link

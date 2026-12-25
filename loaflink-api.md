@@ -12,7 +12,7 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 | -------- | ---------------------------------------------------------------------------------- | -------------------------------- |
 | `GET`    | Read data or open a public redirect                                                | `GET /api/users/my-profile`      |
 | `POST`   | Create a resource or submit an operation such as signing in or processing a batch  | `POST /short-links/create`      |
-| `PUT`    | Replace the complete writable representation of an existing resource or its status | `PUT /api/short-links/42/status` |
+| `PUT`    | Replace the complete writable representation of an existing resource              | `PUT /users/my-profile`          |
 | `DELETE` | Permanently delete an item or disconnect an integration                            | `DELETE /api/short-links/42/delete`     |
 
 ### Request and Response Conventions
@@ -608,7 +608,7 @@ The current route uses the submitted title. The following rules apply to a futur
 **Short Link Creation Notes**
 
 - Without a domain, `short_link` is a relative path. With `domain = "go.example.com"`, a new link returns `https://go.example.com/loaflink/about-us`. Reuse keeps the saved address.
-- A different available custom ending creates a separate record for the same destination. Editing a shared link in place is pending.
+- Short-link settings are not updated in place. To use different settings, create a separate short link; a different available custom ending can point to the same destination.
 
 **Read a saved short link**
 
@@ -731,28 +731,6 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 - Use the internal record ID as a tie-breaker for stable pagination.
 
-#### Change a short link's status
-
-**Status** — Planned; the current router does not implement this endpoint.
-
-**Purpose** — Temporarily disable or restore the public redirect without deleting the saved resource.
-
-**Endpoint** — `/short-links/{shortlink_id}/status`
-
-**Method** — `PUT`
-
-**Authentication** — LoafLink account access token.
-
-**Request body**
-
-```json
-{"is_active": false}
-```
-
-Set `is_active` to `false` to suspend redirects or `true` to restore them. An expired resource stays expired. This short link may be shared with other accounts, so changing its status affects the public link for everyone. Existing analytics are preserved.
-
-**Response** — `200 OK` with the updated resource.
-
 ### 4. QR Code Endpoints
 
 #### 4.1. Create a QR code
@@ -830,6 +808,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 - Creation saves `qr_code_url` with its leading slash and route prefix, for example `/q/qr123`. Reusing a matching QR code or calling `GET /qr-codes/{qrcode_id}` returns that same path. Use it directly for the redirect in section 4.3.
 - Reuse the newest active, unexpired record with the same owner, destination, title and design settings. A different design can share the same destination. The current route returns `201` for both creation and reuse.
+- QR code settings are not updated in place. Create a separate QR code to save different settings.
 
 **Read a saved QR code**
 
@@ -981,28 +960,6 @@ curl -i http://127.0.0.1:8000/q/qr123
 - Use the internal record ID as a tie-breaker for stable pagination.
 - `qr_code_url` is the saved path `/q/{tracking_code}`. Its tracking code is unique among QR codes.
 
-#### Change a QR code's status
-
-**Status** — Planned; the current router does not implement this endpoint.
-
-**Purpose** — Temporarily disable or restore the public redirect without deleting the saved resource.
-
-**Endpoint** — `/qr-codes/{qrcode_id}/status`
-
-**Method** — `PUT`
-
-**Authentication** — LoafLink account access token.
-
-**Request body**
-
-```json
-{"is_active": false}
-```
-
-Set `is_active` to `false` to suspend redirects or `true` to restore them. An expired resource stays expired. Existing analytics are preserved.
-
-**Response** — `200 OK` with the updated resource.
-
 #### Delete a QR code
 
 **Purpose** — Permanently delete a QR code owned by the signed-in user and its scan history.
@@ -1105,6 +1062,7 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 - The authenticated account supplies `user_id`. The optional `barcode_image` reference is `null` until a rendered image is stored. Use `barcode_url` for scans.
 - Save `caption` as the exact text to display with the barcode. For example, `"Scan for menu"` appears as written.
+- Barcode settings are not updated in place. Create a separate barcode to save different settings.
 - Save `barcode_url` as the scan path including the leading slash and prefix, for example `/b/bar456`. Return the stored path and keep the destination in `original_url`.
 - Different barcode records may share the same destination.
 
@@ -1248,28 +1206,6 @@ This public redirect is implemented in `fastapi/loaflink_api/routers/barcode.py`
 
 - Use the internal record ID as a tie-breaker for stable pagination.
 - `barcode_url` is the saved path `/b/{tracking_code}`. Its tracking code is unique among barcodes. The UI labels `title` as **Barcode name**.
-
-#### Change a barcode's status
-
-**Status** — Planned; the current router does not implement this endpoint.
-
-**Purpose** — Temporarily disable or restore the public redirect without deleting the saved resource.
-
-**Endpoint** — `/barcodes/{barcode_id}/status`
-
-**Method** — `PUT`
-
-**Authentication** — LoafLink account access token.
-
-**Request body**
-
-```json
-{"is_active": false}
-```
-
-Set `is_active` to `false` to suspend redirects or `true` to restore them. An expired resource stays expired. Existing analytics are preserved.
-
-**Response** — `200 OK` with the updated resource.
 
 #### Delete a barcode
 
@@ -1613,61 +1549,73 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 
 ### 7. Bulk Upload
 
-#### 7.1. Review a batch
+Bulk upload has two stages: review input, then submit the reviewed rows for processing. File bytes are used only by the review endpoint; the job endpoint receives normalized JSON rows.
 
-**Purpose** — Validate upload or paste input and identify which rows can be processed.
+#### 7.1. Review an uploaded file
 
-**Endpoint** — `/bulk/review`
+**Purpose** — Parse and validate a CSV or Excel file before creating any resources.
+
+**Endpoint** — `/bulk/review/file`
 
 **Method** — `POST`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Request formats**
+**Content type** — `multipart/form-data`
 
-| Source             | Content type          | Fields                                                            |
-| ------------------ | --------------------- | ----------------------------------------------------------------- |
-| Upload CSV or XLSX | `multipart/form-data` | `file`, `output_type`, optional `batch_defaults` as a JSON string |
-| Paste URLs         | `application/json`    | `output_type`, optional `batch_defaults`, and `rows`              |
+**Form fields**
+
+| Field | Required | Validation |
+| --- | --- | --- |
+| `file` | Yes | One CSV or XLSX file within the configured size limit. The header row must contain `original_url`. |
+| `output_type` | Yes | `short-links`, `qr-codes`, or `barcodes`. |
+| `batch_defaults` | No | JSON-encoded object containing settings to apply when a row leaves a field blank. |
+
+**Example form values**
+
+```text
+file: links.xlsx
+output_type: short-links
+batch_defaults: {"path_style":"automatic","copy_format":"link"}
+```
+
+Read the first worksheet in an XLSX file and use its first row as headers. Accept bare field names and the template headers with parenthetical guidance. Keep each source row number so the review result can be matched to the spreadsheet.
+
+#### 7.2. Review pasted rows
+
+**Purpose** — Validate URLs and settings pasted into the frontend before creating any resources.
+
+**Endpoint** — `/bulk/review/rows`
+
+**Method** — `POST`
+
+**Authentication** — LoafLink account access token in the Authorization header.
+
+**Content type** — `application/json`
 
 **Request body**
 
 ```json
 {
   "output_type": "short-links",
-  "batch_defaults": {
-    "path_style": "automatic"
-  },
+  "batch_defaults": {"path_style": "automatic"},
   "rows": [
-    {
-      "row": 2,
-      "original_url": "https://example.com/about",
-      "title": "About Us"
-    },
-    {
-      "row": 3,
-      "original_url": "example.com/contact"
-    }
+    {"row": 1, "original_url": "https://example.com/about", "title": "About Us"},
+    {"row": 2, "original_url": "https://example.com/contact"}
   ]
 }
 ```
 
-**Validation rules**
+`rows` must be a nonempty array. Each `row` value is a unique positive source position. `batch_defaults` is optional and must be an object.
 
-| Field            | Required         | Nullable | Validation                                                                                                                                          |
-| ---------------- | ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `output_type`    | Yes              | No       | `short-links`, `qr-codes`, or `barcodes`.                                                                                                           |
-| `file`           | File upload only | No       | One CSV or XLSX file within the configured size limit. The header row must include `original_url`.                                                  |
-| `rows`           | Paste only       | No       | Nonempty array of objects. Each object must include a unique positive source row number in `row`.                                                   |
-| `batch_defaults` | No               | No       | Output settings that fill blank fields across the batch. Send a JSON object for paste input or a JSON-encoded object in the form field for uploads. |
+**Review response and validation**
 
-- **File layout.** Read the first worksheet for XLSX. Use the first row as headers. Accept bare field names and the template headers with parenthetical guidance. Keep original source row numbers.
-- **Row values.** Each row requires an absolute HTTP or HTTPS `original_url`. Apply the field rules from the selected resource’s creation endpoint in sections 3.1, 4.1, or 5.1. A nonblank row value overrides the batch default. Otherwise use the batch default or the resource default.
-- **Validation results.** Invalid row values appear as `invalid` rows in the `200` review response. Invalid request fields, missing required headers, or invalid batch defaults return `422`.
+Both review endpoints return the same response shape. Review performs no database writes and creates no resource.
 
-**Response**
-
-- `200 OK` with normalized rows, issue details, and counts.
+- Each row requires an absolute HTTP or HTTPS `original_url`.
+- Apply the request field rules from the selected resource creation endpoint in sections 3.1, 4.1, or 5.1.
+- A nonblank row value overrides a batch default. Otherwise use the batch default or the resource default.
+- Invalid row values appear as `invalid` rows in the `200 OK` response. Invalid request fields, missing file headers, or invalid defaults return `422`.
 
 ```json
 {
@@ -1676,7 +1624,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
   "invalid": 1,
   "rows": [
     {
-      "row": 2,
+      "row": 1,
       "status": "ready",
       "values": {
         "original_url": "https://example.com/about",
@@ -1685,7 +1633,7 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
       }
     },
     {
-      "row": 3,
+      "row": 2,
       "status": "invalid",
       "error": {
         "code": "invalid_url",
@@ -1697,22 +1645,17 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 }
 ```
 
-**Errors**
+**Review errors**
 
 - `401` if credentials are invalid or expired.
-- `400` if the file cannot be read.
-- `413` if it exceeds the configured size.
-- `415` for an unsupported file type.
-- `422` for an invalid request, a missing required header, or invalid batch defaults.
+- `400` if an uploaded file cannot be read.
+- `413` if an uploaded file exceeds the configured size.
+- `415` for an unsupported uploaded file type.
+- `422` for invalid request fields, missing required headers, or invalid batch defaults.
 
-**Review Notes**
+#### 7.3. Start batch processing
 
-- The frontend splits pasted URLs on commas and sends one object per input entry.
-- Review validates input and returns feedback before any resources are created.
-
-#### 7.2. Start batch processing
-
-**Purpose** — Queue a reviewed batch and return a job ID for progress tracking.
+**Purpose** — Save a confirmed batch as one job and queue its rows for processing.
 
 **Endpoint** — `/bulk/jobs`
 
@@ -1720,38 +1663,36 @@ Omit both dates to use the seven calendar days ending today in UTC. See [Reporti
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Request header** — Send an `Idempotency-Key` for each submission. Reuse the key when retrying the same request.
+**Request header** — Send an `Idempotency-Key` for each submission. Reuse the same key only when retrying the same payload.
 
-**Request body**
+**Request body** — JSON containing the reviewed, normalized rows the user chose to submit. Copy each ready result's `row` and `values` into one flat row object, omit invalid rows, and do not send the original file again.
 
 ```json
 {
   "output_type": "short-links",
-  "batch_defaults": { "path_style": "automatic" },
+  "batch_defaults": {"path_style": "automatic"},
   "rows": [
-    {
-      "row": 2,
-      "original_url": "https://example.com/about",
-      "title": "About Us"
-    },
-    { "row": 3, "original_url": "https://example.com/contact" }
+    {"row": 1, "original_url": "https://example.com/about", "title": "About Us"},
+    {"row": 2, "original_url": "https://example.com/contact"}
   ]
 }
 ```
 
-**Validation rules**
+**Server-managed fields**
 
-| Field            | Required | Nullable | Validation                                                                                                                             |
-| ---------------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `output_type`    | Yes      | No       | `short-links`, `qr-codes`, or `barcodes`.                                                                                              |
-| `batch_defaults` | No       | No       | Object with output settings that fill blank fields, using the same rules as batch review. Omit it when no shared overrides are needed. |
-| `rows`           | Yes      | No       | Nonempty array of objects. Each object must include a unique positive source row number in `row`.                                      |
+- Read `user_id` from the authenticated user; clients must not provide it.
+- Generate `job_id` as a UUID.
+- Compute `request_hash` from a canonical representation of `output_type`, `batch_defaults`, and the submitted rows. Do not hash the raw multipart body.
+- Set `created_at` and job status in the database. Set `completed_at` when all rows reach a final status.
+- Insert one `bulk_jobs` row and one `bulk_upload_rows` row per submitted input row. Store each row's original URL and settings in `row_input`; initialize its status to `queued`.
 
-Validate the request envelope before queuing the job. During processing, revalidate each row using the same field and default rules as batch review. Report individual row failures in section 7.4.
+Validate the job envelope before saving it. Revalidate each row with the same rules as the review step while processing. Record each row's `created`, `reused`, or `failed` result independently.
+
+Submit the ready rows the user confirmed. The API stores normalized row inputs, not the original CSV/XLSX file.
 
 **Response**
 
-- `202 Accepted` with a job ID and a `Location` header pointing to its status endpoint. A retry with the same key and payload returns the same job ID.
+- `202 Accepted` with a job ID and a `Location` header pointing to the progress endpoint. A retry with the same key and payload returns the same job ID.
 
 ```json
 {
@@ -1762,10 +1703,10 @@ Validate the request envelope before queuing the job. During processing, revalid
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `409` if the key was already used for a different payload by the same account.
-- `422` for a missing key or invalid batch envelope.
+- `409` if the same account used the idempotency key with a different payload.
+- `422` for a missing idempotency key or invalid job envelope.
 
-#### 7.3. Get batch progress
+#### 7.4. Get batch progress
 
 **Endpoint** — `/bulk/jobs/{job_id}`
 
@@ -1773,7 +1714,7 @@ Validate the request envelope before queuing the job. During processing, revalid
 
 **Authentication** — LoafLink account access token for the job owner.
 
-**Path parameter** — `job_id` must be a valid Universally Unique Identifier (UUID).
+**Path parameter** — `job_id` must be a valid UUID.
 
 **Response**
 
@@ -1798,13 +1739,12 @@ Validate the request envelope before queuing the job. During processing, revalid
 - `404` if the job is missing or belongs to another account.
 - `422` for an invalid job ID.
 
-**Progress Notes**
+**Progress notes**
 
-- Job status applies to the whole batch. It is `queued` before processing starts, `processing` while the batch is underway, and `completed` when every row has a final outcome, including when some or all rows fail. Query section 7.4 for individual row statuses.
-- The progress bar uses `processed / total`. The processed count is the sum of created, reused, and failed rows.
-- Poll progress and visible row results about every two seconds while the batch is active. Fetch the final rows when the job completes, then stop polling. Keep the job ID in the progress page URL so a reload can resume tracking.
+- Job status is `queued`, `processing`, or `completed`. A job is completed when every row has a final outcome, even if some or all rows failed.
+- `processed` is the sum of `created`, `reused`, and `failed` rows. Poll while the job is active, then stop after completion. Keep `job_id` in the progress page URL so a reload can resume tracking.
 
-#### 7.4. List batch rows
+#### 7.5. List batch rows
 
 **Endpoint** — `/bulk/jobs/{job_id}/rows`
 
@@ -1812,18 +1752,18 @@ Validate the request envelope before queuing the job. During processing, revalid
 
 **Authentication** — LoafLink account access token for the job owner.
 
-**Parameters and validation**
+**Parameters**
 
-| Parameter | In    | Validation                                                                         |
-| --------- | ----- | ---------------------------------------------------------------------------------- |
-| `job_id`  | Path  | A valid Universally Unique Identifier (UUID) for the batch job.                    |
-| `page`    | Query | Positive integer. Defaults to `1`.                                                 |
-| `limit`   | Query | Integer from 1 to 100. Defaults to `20`.                                           |
-| `status`  | Query | Optional filter. Accepts `queued`, `processing`, `created`, `reused`, or `failed`. |
+| Parameter | In | Validation |
+| --- | --- | --- |
+| `job_id` | Path | A valid UUID for the batch job. |
+| `page` | Query | Positive integer. Defaults to `1`. |
+| `limit` | Query | Integer from 1 to 100. Defaults to `20`. |
+| `status` | Query | Optional: `queued`, `processing`, `created`, `reused`, or `failed`. |
 
 **Response**
 
-- `200 OK` with rows ordered by source row number. Successful rows provide `output_item_id` and `output_url`. Failed rows provide `error` with a code and message.
+- `200 OK` with rows ordered by source row number. Successful rows provide `output_item_id` and `output_url`; failed rows provide an error code and message.
 
 ```json
 {
@@ -1832,14 +1772,14 @@ Validate the request envelope before queuing the job. During processing, revalid
   "total": 2,
   "items": [
     {
-      "row": 2,
+      "row": 1,
       "original_url": "https://example.com/about",
       "status": "created",
       "output_item_id": 42,
       "output_url": "https://loaf.example/loaflink/about-us"
     },
     {
-      "row": 3,
+      "row": 2,
       "original_url": "https://example.com/contact",
       "status": "processing"
     }
@@ -1853,15 +1793,12 @@ Validate the request envelope before queuing the job. During processing, revalid
 - `404` if the job is missing or belongs to another account.
 - `422` for an invalid job ID, pagination value, or status filter.
 
-**Batch Processing Notes**
+**Batch processing notes**
 
-- A submitted batch has one job record and one row record per input entry. Use `job_id` to list its rows and the returned `row` number to match each result to its input.
-- The database keeps the original URL and per-row settings together in `row_input`. The row list returns `original_url` directly for display.
-- A row’s `output_item_id` identifies the created or reused item. Read it as a `shortlink_id`, `qrcode_id`, or `barcode_id` according to the job’s `output_type`. Store the public URL in `output_url` at processing time. Resolve relative `short_link`, `qr_code_url` or `barcode_url` paths against the public host once. Preserve absolute URLs.
-
-- Store the job and row state in the existing database using `bulk_jobs` and `bulk_upload_rows`. Store generated resources in the Short Links, QR Codes, and Barcodes tables.
-- Process rows using the single-resource creation rules. Commit each successful resource and its row result together so a worker retry cannot create a duplicate for the same job row. A failed row leaves other results intact.
-- Use the row results for the results CSV. To retry failures, submit only those rows in a new job with a new idempotency key.
+- A job has one `bulk_jobs` row and one `bulk_upload_rows` row per submitted input. Use `job_id` and `row` to match each result to the reviewed input.
+- `output_item_id` is interpreted as `shortlink_id`, `qrcode_id`, or `barcode_id` according to `output_type`. Save the resulting public address in `output_url`; resolve relative paths against the public host and preserve absolute URLs.
+- Store generated resources in their Short Links, QR Codes, or Barcodes tables. Commit each successful resource and its row result together so a worker retry cannot duplicate a completed result. One failed row does not roll back other rows.
+- To retry failures, submit only failed inputs as a new job with a new idempotency key.
 
 ---
 
