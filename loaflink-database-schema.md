@@ -11,7 +11,7 @@ Use an internal ID to read a saved record while signed in. Open the saved public
 | Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and the current `short_code_registry` entry. Add the caller to `short_url_users`. | No click |
 | Read a short link | `GET /short-links/42/read` | Match `shortlink_id = 42` and the caller’s association. | Read shared `clicks` |
 | Delete a custom short link | `DELETE /short-links/42/delete` | Require `created_by_user_id = caller`; retire its code, then delete the link. | Click rows cascade on delete |
-| Follow a short link | `GET /loaflink/about-us` | Find the current `short_code_registry.short_code = 'loaflink/about-us'` and its destination. | One `click` for link 42 |
+| Follow a short link | `GET /about-us` | Find the current `short_code_registry.short_code = 'about-us'` and its destination. | One `click` for link 42 |
 | Create or reuse a QR code | `POST /qr-codes/create` | Find a matching usable record for the caller or insert into `qrcodes`. | Read `scans` |
 | Read a QR code | `GET /qr-codes/57` | Match `qrcode_id = 57` and the caller’s `user_id`. | Read `scans` |
 | Delete a QR code | `DELETE /qr-codes/57/delete` | Match `qrcode_id = 57` and the caller’s `user_id`, then delete it. | Scan rows cascade on delete |
@@ -23,7 +23,7 @@ Use an internal ID to read a saved record while signed in. Open the saved public
 
 **Swagger examples**
 
-For short-link read and delete, use `42` as `shortlink_id`; delete only succeeds for a custom link created by the caller. For QR and barcode read/delete, use the corresponding owned record ID. For public redirects, use `loaflink/about-us` in `short_code`, `qr123` in the QR `tracking_code`, or `bar456` in the barcode `tracking_code`. Replace these examples with values from the creation response.
+For short-link read and delete, use `42` as `shortlink_id`; delete only succeeds for a custom link created by the caller. For QR and barcode read/delete, use the corresponding owned record ID. For public redirects, use `about-us` in `short_code`, `qr123` in the QR `tracking_code`, or `bar456` in the barcode `tracking_code`. Replace these examples with values from the creation response.
 
 [Short link storage](#table-short_urls) · [Account associations](#table-short_url_users) · [Code reservations](#table-short_code_registry) · [QR storage and migration](#table-qrcodes) · [Barcode storage and migration](#table-barcodes) · [Analytics](#table-analytics)
 
@@ -149,15 +149,15 @@ CREATE TABLE IF NOT EXISTS users (
 
 **Purpose** — Stores the destination, sharing settings, and status for each short link.
 
-For a link to `https://example.com/about`, the ending `about-us` produces the public code `loaflink/about-us`. The path is independent of the creator’s username. The creation route writes the link, its code reservation and the creator’s association in one transaction.
+For a link to `https://example.com/about`, the ending `about-us` produces the public code `about-us`. The path is independent of the creator’s username. The creation route writes the link, its code reservation and the creator’s association in one transaction.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | shortlink_id | SERIAL | PRIMARY KEY | Internal record identifier |
 | created_by_user_id | INTEGER | NULL REFERENCES users(user_id) ON DELETE SET NULL | Account that first created this shared link record |
 | original_url | TEXT | NOT NULL | Destination URL entered in the Create form (e.g., `https://example.com/my-website`) |
-| short_code | TEXT | Nullable, unique when present | Current public code without the leading slash, e.g. `loaflink/about-us` |
-| short_link | TEXT | Nullable in the reset SQL | Saved path `/loaflink/about-us` or absolute URL `https://go.example.com/loaflink/about-us` with a custom domain |
+| short_code | TEXT | Nullable, unique when present | Current public code without the leading slash or product-name prefix, e.g. `about-us` |
+| short_link | TEXT | Nullable in the reset SQL | Absolute URL built from `https://loaflinks.ca` or the supplied custom domain, e.g. `https://loaflinks.ca/about-us` |
 | domain | TEXT | Max 253 characters | Optional requested domain from the designer (e.g., `loaf.example`) |
 | path_style | TEXT | NOT NULL DEFAULT 'automatic', Max 20 characters | Link ending mode: `automatic`, `title`, `destination`, or `custom` |
 | custom_path | TEXT | Max 64 characters | The API requires a nonblank ending for `custom`. Omit it or send `null` for all other styles. |
@@ -182,7 +182,7 @@ The API accepts an absolute HTTP or HTTPS destination without embedded credentia
 **Storage limits and current differences**
 
 - The create request limits titles to 64 characters. PostgreSQL and the detail response allow 80.
-- The registry’s 64-character limit includes the nine characters in `loaflink/`. A new prefixed code therefore has room for 55 ending characters, even though `custom_path` accepts 64.
+- The registry limits the code to 64 characters. New codes store only the ending; older prefixed values remain readable for compatibility.
 - The [ORM model](fastapi/loaflink_api/models.py) declares `short_link` non-null and unique. The reset SQL allows nulls and only indexes `short_code` for uniqueness. New API records populate both fields.
 
 **Indexes:**
@@ -293,14 +293,14 @@ CREATE INDEX IF NOT EXISTS idx_short_url_users_link
 
 **Purpose** — Stores public short codes, identifies the link each current code opens, and reserves retired endings.
 
-**How to read the rows** — An in-use code has a `shortlink_id` and `retired_at = NULL`, so it joins to its `short_urls` row. For example, `short_code = 'loaflink/about-us'`, `shortlink_id = 42`, `retired_at = NULL` points to short URL 42. After that link is physically deleted, the same registry row remains with `shortlink_id = NULL` and `retired_at` set to the deletion time. The code remains reserved, but it no longer joins to `short_urls`.
+**How to read the rows** — An in-use code has a `shortlink_id` and `retired_at = NULL`, so it joins to its `short_urls` row. For example, `short_code = 'about-us'`, `shortlink_id = 42`, `retired_at = NULL` points to short URL 42. After that link is physically deleted, the same registry row remains with `shortlink_id = NULL` and `retired_at` set to the deletion time. The code remains reserved, but it no longer joins to `short_urls`.
 
 To rename an existing database table without losing its rows, run [`2026_12_24_rename_short_codes_to_short_code_registry.sql`](fastapi/migrations/2026_12_24_rename_short_codes_to_short_code_registry.sql) once.
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | shortlink_id | INTEGER | REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes | Link record associated with the ending |
-| short_code | TEXT | PRIMARY KEY, 1–64 characters | Reserved public code, e.g. `loaflink/about-us`. Older rows may contain only `about-us`. |
+| short_code | TEXT | PRIMARY KEY, 1–64 characters | Reserved public code, e.g. `about-us`. Legacy rows may include the former `loaflink/` prefix. |
 | retired_at | TIMESTAMPTZ | Nullable | When the address permanently stopped redirecting |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the ending was reserved |
 
@@ -339,7 +339,7 @@ CREATE INDEX IF NOT EXISTS idx_short_code_registry_link ON short_code_registry (
 **Current codes and redirect lookup**
 
 - A row with `retired_at IS NULL` is current. The partial unique index permits at most one current code per link. The primary key keeps retired codes reserved.
-- The detail route reads `short_urls.short_code` and falls back to the current registry entry when the field is empty. It adds the prefix to legacy values in the response.
+- The detail route reads `short_urls.short_code` and falls back to the current registry entry when the field is empty. It removes the former `loaflink/` prefix from legacy values in the response.
 - The public route looks up the full code in `short_code_registry`, then tries the legacy ending. It filters out retired rows, so a retired-only match currently returns `404`. The API proposal calls for `410` for retired codes. An inactive or expired destination already returns `410`.
 
 ---
@@ -914,7 +914,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 
 **Validation example:** A failed row requires an error object. A created or reused row requires an output item ID and output URL.
 
-**Example row** — Row 18 submits `{"original_url":"https://example.com/menu","title":"Menu","path_style":"title"}` as its `row_input`. If the batch creates short links and this row succeeds, `output_item_id = 42` identifies short link 42 in `short_urls`. The `output_url` is the address users can open, such as `https://loaf.example/loaflink/menu`.
+**Example row** — Row 18 submits `{"original_url":"https://example.com/menu","title":"Menu","path_style":"title"}` as its `row_input`. If the batch creates short links and this row succeeds, `output_item_id = 42` identifies short link 42 in `short_urls`. The `output_url` is the address users can open, such as `https://loaflinks.ca/menu`.
 
 ---
 
@@ -962,7 +962,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Access tokens identify an `account_sessions` row. Check session revocation and the inactivity deadline on authenticated requests and refresh. A website activity signal extends inactivity. Refresh updates the access credential lifetime.
    - An eligible account has at most one current reset link. A new request replaces both reset fields in `users`. Lock the account row and recheck the digest and expiry before changing the password. Clear both reset fields and revoke website sessions in the same transaction. A signed-in password change also clears pending reset credentials and revokes website sessions.
 2. **Short-link customization**
-   - [Short link creation](#table-short_urls) writes the full code to both `short_urls.short_code` and `short_code_registry.short_code`. The URL in `short_link` includes a leading slash and an optional HTTPS host. A reused link keeps its saved URL.
+   - [Short link creation](#table-short_urls) writes only the code ending to both `short_urls.short_code` and `short_code_registry.short_code`. `short_link` is an absolute URL built from the canonical `https://loaflinks.ca` origin or the supplied custom domain. Reuse rebuilds it from the saved code.
    - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_code_registry) controls public routing. Before permanent deletion, the API retires the current code; `ON DELETE SET NULL` then clears its link ID while preserving the reservation.
 3. **QR code and barcode generation**
    - QR and barcode creation and detail routes return their saved public paths. QR codes use `qr_code_url`; barcodes use `barcode_url`. Their delete routes require the owning user and cascade to the resource's analytics rows.

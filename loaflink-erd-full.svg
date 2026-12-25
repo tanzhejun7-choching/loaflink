@@ -195,11 +195,11 @@
   <text x="222" y="1170" class="">TEXT</text>
   <text x="354" y="1170" class="key" text-anchor="middle">UK*</text>
   <path class="rule" d="M40 1178 H390"/>
-  <text x="52" y="1195"><title>Unique when present, e.g. loaflink/about-us</title>short_code</text>
+  <text x="52" y="1195"><title>Unique when present, e.g. about-us</title>short_code</text>
   <text x="222" y="1195" class="">TEXT</text>
   <text x="354" y="1195" class="key" text-anchor="middle">UK*</text>
   <path class="rule" d="M40 1203 H390"/>
-  <text x="52" y="1220"><title>Saved path or URL, e.g. /loaflink/about-us</title>short_link</text>
+  <text x="52" y="1220"><title>Saved absolute URL, e.g. https://loaflinks.ca/about-us</title>short_link</text>
   <text x="222" y="1220">TEXT</text>
   <text x="354" y="1220" class="key" text-anchor="middle"></text>
   <g transform="translate(0 25)">

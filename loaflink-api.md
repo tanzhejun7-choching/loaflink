@@ -17,7 +17,7 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 
 ### Request and Response Conventions
 
-- **Paths.** Use the paths in sections 3–5 directly on the local FastAPI server when those routes are available. The proposed deployment prefixes management endpoints with `/api`. Public redirects use paths such as `/loaflink/about-us`, `/q/qr123` and `/b/bar456` without this prefix. Management routes use internal record IDs and public redirects use public codes.
+- **Paths.** Use the paths in sections 3–5 directly on the local FastAPI server when those routes are available. The proposed deployment prefixes management endpoints with `/api`. Public redirects use paths such as `/about-us`, `/q/qr123` and `/b/bar456` without this prefix. Management routes use internal record IDs and public redirects use public codes.
 - **Authentication.** Follow each endpoint’s **Authentication** field. Send tokens as `Authorization: Bearer <token>`. App tokens work on endpoints that explicitly accept them and require the listed scopes. The credential identifies the account. Public redirects are open to visitors.
 - **Request format.** Each endpoint specifies its path parameters, query parameters, and body. Use `application/json` for JSON, `multipart/form-data` for files, and `application/x-www-form-urlencoded` for OAuth token forms.
 - **Dates and times.** Analytics date filters use `YYYY-MM-DD` in UTC. Timestamps include a time zone.
@@ -550,14 +550,14 @@ Send all eight fields in the table. Each field is required in the JSON object an
 | `path_style`   | No               | No                    | `automatic` (default), `title`, `destination`, or `custom`.                                              |
 | `custom_path`  | In `custom` mode | Outside `custom` mode | In `custom` mode, supply a non-blank ending up to 64 characters. In other modes, omit it or send `null`. |
 | `copy_format`  | No               | No                    | `link` (default) or `title-link`.                                                                        |
-| `domain`       | No               | Yes                   | Optional hostname up to 253 characters. Omit it for a relative path.                                     |
+| `domain`       | No               | Yes                   | Optional custom hostname up to 253 characters. Omit it to use `https://loaflinks.ca`.                   |
 
 Reject unknown fields. A request containing only `original_url` uses automatic mode.
 
 **How LoafLink creates the link**
 
 1. Trim the destination and look for an active link. Automatic links match by exact destination and automatic style across all accounts. Other styles also require the same domain, style, custom path, title and copy format.
-2. For a new link, choose an ending and prefix it with `loaflink/`. Save the full code in both `short_urls.short_code` and `short_code_registry.short_code`. Save the public path or URL in `short_urls.short_link`.
+2. For a new link, choose the code ending and save only that value in both `short_urls.short_code` and `short_code_registry.short_code`. Build `short_urls.short_link` as an absolute URL on `https://loaflinks.ca`, or on the supplied custom domain.
 3. For both creation and reuse, ensure the caller has a row in `short_url_users`. Accounts that share a link also share its click history.
 
 | Path style | How to choose the ending |
@@ -567,7 +567,7 @@ Reject unknown fields. A request containing only `original_url` uses automatic m
 | `destination` | Use the first hostname label after removing `www.`. |
 | `custom` | Use the trimmed `custom_path`. |
 
-Title and destination styles fall back to a random ending if the slug is empty. The registry limits the full code to 64 characters, leaving 55 characters after `loaflink/` even though the request accepts a 64-character custom ending.
+Title and destination styles fall back to a random ending if the slug is empty. The code is limited to 64 characters.
 
 **Planned page title lookup**
 
@@ -588,8 +588,8 @@ The current route uses the submitted title. The following rules apply to a futur
   "shortlink_id": 42,
   "created_by_user_id": 3,
   "original_url": "https://example.com/about",
-  "short_link": "/loaflink/about-us",
-  "short_code": "loaflink/about-us",
+  "short_link": "https://loaflinks.ca/about-us",
+  "short_code": "about-us",
   "domain": null,
   "title": "About Us",
   "path_style": "custom",
@@ -607,7 +607,7 @@ The current route uses the submitted title. The following rules apply to a futur
 
 **Short Link Creation Notes**
 
-- Without a domain, `short_link` is a relative path. With `domain = "go.example.com"`, a new link returns `https://go.example.com/loaflink/about-us`. Reuse keeps the saved address.
+- Without a custom domain, `short_link` uses the canonical public origin, `https://loaflinks.ca`, regardless of which host sent the API request. With `domain = "go.example.com"`, it is `https://go.example.com/about-us`. New codes contain only the ending; older URLs with `/loaflink/` remain supported for compatibility.
 - Short-link settings are not updated in place. To use different settings, create a separate short link; a different available custom ending can point to the same destination.
 
 **Read a saved short link**
@@ -624,7 +624,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Authentication** — None.
 
-**Path parameter** — Enter `loaflink/about-us` in Swagger’s `short_code` field. In a browser, open `http://127.0.0.1:8000/loaflink/about-us` for this example.
+**Path parameter** — Enter `about-us` in Swagger’s `short_code` field. In a browser, open `http://127.0.0.1:8000/about-us` for this example.
 
 **Response**
 
@@ -639,7 +639,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Redirect Notes**
 
-- The route accepts slashes in `short_code`. It looks up a current reservation in `short_code_registry` and also accepts legacy records stored without the `loaflink/` prefix.
+- The route accepts slashes in `short_code` and looks up the current reservation in `short_code_registry`. It also accepts older URLs that include the `/loaflink/` prefix.
 - Insert one analytics event for the successful redirect.
 
 #### 3.3. Delete a short link
@@ -707,8 +707,8 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
     {
       "shortlink_id": 42,
       "original_url": "https://example.com/about",
-      "short_link": "/loaflink/about-us",
-      "short_code": "loaflink/about-us",
+      "short_link": "https://loaflinks.ca/about-us",
+      "short_code": "about-us",
       "title": "About Us",
       "path_style": "custom",
       "custom_path": "about-us",
@@ -1804,7 +1804,7 @@ Submit the ready rows the user confirmed. The API stores normalized row inputs, 
       "original_url": "https://example.com/about",
       "status": "created",
       "output_item_id": 42,
-      "output_url": "https://loaf.example/loaflink/about-us"
+      "output_url": "https://loaflinks.ca/about-us"
     },
     {
       "row": 2,
@@ -2019,7 +2019,6 @@ Record the revocation time. A later request for the same owned, already revoked 
 | ------------------------------ | -------------------------------------------------------------------------- |
 | `DATABASE_URL`                 | PostgreSQL connection string                                               |
 | `REDIS_URL`                    | Redis connection string for caches and temporary OAuth authorization codes |
-| `PUBLIC_ORIGIN`                | Origin used to construct public links                                      |
 | `APP_ACCESS_TOKEN_TTL`         | Lifetime of an integration access token                                    |
 | `APP_REFRESH_TOKEN_TTL`        | Lifetime of an integration refresh token                                   |
 | `GOOGLE_CLIENT_ID`             | Google ID token audience                                                   |

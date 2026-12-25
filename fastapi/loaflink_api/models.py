@@ -75,7 +75,7 @@ class ShortUrls(Base):
     # The account that first created this globally shareable link record.
     created_by_user_id = Column(Integer, ForeignKey("users.user_id", ondelete="SET NULL"))
     original_url = Column(Text, nullable=False)
-    # Current public code path; short_code_registry keeps historical reservations.
+    # Current code ending; short_code_registry keeps historical reservations.
     short_code = Column(Text, unique=True)
     # Generated short URL; absolute when a custom domain is supplied, otherwise a path.
     short_link = Column(Text, nullable=False, unique=True)

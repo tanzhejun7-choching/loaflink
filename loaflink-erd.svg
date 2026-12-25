@@ -103,11 +103,11 @@
   <text x="37" y="464" text-anchor="start" class="">original_url</text>
   <text x="179" y="464" text-anchor="start" class="">TEXT</text>
   <path class="rule" d="M25 472 H335"/>
-  <text x="37" y="490"><title>Unique when present, e.g. loaflink/about-us</title>short_code</text>
+  <text x="37" y="490"><title>Unique when present, e.g. about-us</title>short_code</text>
   <text x="179" y="490">TEXT</text>
   <text x="295" y="490" class="key"><title>Partial unique index on non-null codes</title>UK*</text>
   <path class="rule" d="M25 498 H335"/>
-  <text x="37" y="516"><title>Saved path or URL, e.g. /loaflink/about-us</title>short_link</text>
+  <text x="37" y="516"><title>Saved absolute URL, e.g. https://loaflinks.ca/about-us</title>short_link</text>
   <text x="179" y="516">TEXT</text>
   <path class="rule" d="M25 524 H335"/>
   <text x="37" y="542">is_active</text>

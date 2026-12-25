@@ -15,6 +15,10 @@ from .auth import db_dependency, user_dependency
 from ..models import Analytics, ShortCodeRegistry, ShortUrls, ShortUrlUsers
 
 
+# Canonical public host used for shareable short links when no custom domain is set.
+DEFAULT_SHORT_LINK_ORIGIN = "https://loaflinks.ca"
+
+
 router = APIRouter(
     prefix="/short-links",
     tags=["Short Links"]
@@ -53,12 +57,12 @@ class ShortlinkCreate(BaseModel):
         description="Leave null for automatic/title/destination styles; required for custom.",
     )
     copy_format: CopyFormat = CopyFormat.link
-    # Optional domain; null keeps the generated link on the shared /loaflink path.
+    # Optional custom host; null uses LoafLink's canonical public host.
     domain: str | None = Field(
         default=None,
         max_length=253,
         examples=[None],
-        description="Optional custom domain. Leave null to use /loaflink/{short_code}.",
+        description="Optional custom hostname. Leave null to use https://loaflinks.ca.",
     )
 
     @field_validator("original_url")
@@ -79,6 +83,27 @@ class ShortlinkCreate(BaseModel):
         elif self.custom_path is not None:
             raise ValueError("custom_path is only allowed when path_style is custom")
         return self
+
+
+def build_short_link(public_code: str, domain: str | None) -> str:
+    """Build a directly usable URL from the saved public code."""
+    code_path = quote(normalize_short_code(public_code), safe="/-._~")
+    if domain:
+        clean_domain = (
+            domain.strip()
+            .removeprefix("https://")
+            .removeprefix("http://")
+            .rstrip("/")
+        )
+        if clean_domain:
+            return f"https://{clean_domain}/{code_path}"
+
+    return f"{DEFAULT_SHORT_LINK_ORIGIN}/{code_path}"
+
+
+def normalize_short_code(short_code: str) -> str:
+    """Return the code without the old product-name path prefix."""
+    return short_code.strip("/").removeprefix("loaflink/")
 
 
 class ShortlinkResponse(ShortlinkCreate):
@@ -142,15 +167,12 @@ async def create_short_url(user: user_dependency,
                         for _ in range(7)
                     )
 
-            # The public code is the full route path, including the product prefix.
-            public_code = f"loaflink/{short_code}"
-            code_path = quote(public_code, safe="/-._~")
-            if request.domain:
-                domain = request.domain.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
-                short_link = f"https://{domain}/{code_path}"
-            else:
-                # Keep the public URL short and independent of the account using it.
-                short_link = f"/{code_path}"
+            # Keep only the code in storage; the public domain identifies the product.
+            public_code = normalize_short_code(short_code)
+            short_link = build_short_link(
+                public_code,
+                request.domain,
+            )
             link = ShortUrls(
                 created_by_user_id=user.user_id,
                 original_url=request.original_url,
@@ -179,6 +201,13 @@ async def create_short_url(user: user_dependency,
             if link.short_code != short_code:
                 link.short_code = short_code
 
+        # Rebuild from the canonical code so reused records also return a complete URL.
+        public_code = normalize_short_code(link.short_code or short_code)
+        link.short_link = build_short_link(
+            public_code,
+            link.domain,
+        )
+
         # ADDED: Track this caller's saved link separately from the shared short_urls row.
         # The composite key prevents duplicates; the database fills created_at on insert.
         if db.get(ShortUrlUsers, (user.user_id, link.shortlink_id)) is None:
@@ -201,13 +230,7 @@ async def create_short_url(user: user_dependency,
         for field_name in ShortlinkResponse.model_fields
         if hasattr(link, field_name)
     }
-    response_data.update(
-        short_code=(
-            short_code
-            if short_code.startswith("loaflink/")
-            else f"loaflink/{short_code}"
-        ),
-    )
+    response_data.update(short_code=normalize_short_code(link.short_code or short_code))
     return ShortlinkResponse.model_validate(response_data)
 
 # ----------------------------------------------
@@ -267,8 +290,7 @@ def get_all_shortlinks(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Short link {link.shortlink_id} is missing its public code or URL",
             )
-        if not short_code.startswith("loaflink/"):
-            short_code = f"loaflink/{short_code}"
+        short_code = normalize_short_code(short_code)
 
         # Validate ORM fields, then add the count and other detail-only fields.
         response_data = ShortlinkCreate.model_validate(
@@ -277,7 +299,8 @@ def get_all_shortlinks(
         ).model_dump()
         response_data.update(
             shortlink_id=link.shortlink_id,
-            short_link=link.short_link,
+            # Return the canonical absolute URL even for rows saved before this change.
+            short_link=build_short_link(short_code, link.domain),
             short_code=short_code,
             created_at=link.created_at,
             created_by_user_id=link.created_by_user_id,
@@ -311,7 +334,7 @@ def get_short_url(
     if link is None:
         raise HTTPException(status_code=404, detail="Short link not found")
 
-    # Older records may only have a code in the registry or lack the public prefix.
+    # Older rows may keep the former product-name prefix in their stored code.
     short_code = link.short_code
     if not short_code:
         short_code = db.scalar(
@@ -322,8 +345,7 @@ def get_short_url(
         )
     if not short_code or not link.short_link:
         raise HTTPException(status_code=409, detail="Short link is missing its public code or URL")
-    if not short_code.startswith("loaflink/"):
-        short_code = f"loaflink/{short_code}"
+    short_code = normalize_short_code(short_code)
 
     # Clicks belong to the shared link across all associated accounts.
     clicks = db.scalar(
@@ -336,7 +358,8 @@ def get_short_url(
     response_data = ShortlinkCreate.model_validate(link, from_attributes=True).model_dump()
     response_data.update(
         shortlink_id=link.shortlink_id,
-        short_link=link.short_link,
+        # Return the canonical absolute URL even for rows saved before this change.
+        short_link=build_short_link(short_code, link.domain),
         short_code=short_code,
         created_at=link.created_at,
         created_by_user_id=link.created_by_user_id,
@@ -355,7 +378,7 @@ public_router = APIRouter(tags=["Redirect"])
 @public_router.get("/{short_code:path}")
 async def redirect_short_link(short_code: str, request: Request, db: db_dependency):
     """Record a successful click and redirect to the saved destination."""
-    # The path parameter is the complete public code, such as "loaflink/vq52d9b".
+    # The path parameter is only the public code, such as "vq52d9b".
     full_short_code = short_code.strip("/")
     link = db.execute(
         select(ShortUrls)
@@ -366,13 +389,13 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
         )
     ).scalar_one_or_none()
 
-    # Support links created before short_code began storing the full public path.
+    # Keep old URLs working when their database code still has the former prefix.
     if link is None:
         link = db.execute(
             select(ShortUrls)
             .join(ShortCodeRegistry, ShortCodeRegistry.shortlink_id == ShortUrls.shortlink_id)
             .where(
-                ShortCodeRegistry.short_code == full_short_code.removeprefix("loaflink/"),
+                ShortCodeRegistry.short_code == f"loaflink/{full_short_code}",
                 ShortCodeRegistry.retired_at.is_(None),
             )
         ).scalar_one_or_none()
