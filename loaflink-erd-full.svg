@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2430 2053" role="img" aria-labelledby="title description">
   <title id="title">LoafLink full entity relationship diagram</title>
-  <desc id="description">All columns across the twelve PostgreSQL tables, with shared short-link account associations.</desc>
+  <desc id="description">All columns across the twelve PostgreSQL tables, with shared short-link account associations and the code registry lifecycle note.</desc>
   <style>
     text { fill: #182E40; font: 14px ui-monospace, Menlo, Consolas, monospace }
     .name { fill: white; font: bold 19px system-ui, sans-serif }
@@ -46,7 +46,7 @@
   <text x="2215" y="999" class="edge-label" text-anchor="middle">bulk_jobs.user_id</text>
   <path class="edge" d="M215 1453 V1668"/>
   <text x="215" y="1593" class="edge-label" text-anchor="middle">short_urls.shortlink_id =</text>
-  <text x="215" y="1611" class="edge-label" text-anchor="middle">short_codes.shortlink_id</text>
+  <text x="215" y="1611" class="edge-label" text-anchor="middle">short_code_registry.shortlink_id</text>
   <path class="edge" d="M1815 1253 V1668"/>
   <text x="1815" y="1593" class="edge-label" text-anchor="middle">app_grants.grant_id =</text>
   <text x="1815" y="1611" class="edge-label" text-anchor="middle">app_tokens.grant_id</text>
@@ -241,22 +241,22 @@
   <text x="354" y="1420" class="key" text-anchor="middle"></text>
   </g>
   </g>
-  <g id="short_codes" role="group" aria-label="short_codes">
+  <g id="short_code_registry" role="group" aria-label="short_code_registry">
   <rect x="40" y="1668" width="350" height="168" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M48 1668 H382 Q390 1668 390 1676 V1706 H40 V1676 Q40 1668 48 1668Z" fill="#2F6496"/>
-  <text x="215" y="1693" class="name" text-anchor="middle">short_codes</text>
+  <text x="215" y="1693" class="name" text-anchor="middle">short_code_registry</text>
   <path class="rule" d="M212 1706 V1836 M318 1706 V1836"/>
   <text x="52" y="1726" class="heading">Column name</text>
   <text x="222" y="1726" class="heading">Data type</text>
   <text x="354" y="1726" class="heading" text-anchor="middle">Key</text>
   <path class="rule" d="M40 1736 H390"/>
-  <text x="52" y="1753" class=""><title>PRIMARY KEY, 1–64 characters</title>short_code</text>
-  <text x="222" y="1753" class="">TEXT</text>
-  <text x="354" y="1753" class="key" text-anchor="middle">PK</text>
+  <text x="52" y="1753" class=""><title>REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes</title>shortlink_id</text>
+  <text x="222" y="1753" class="">INTEGER</text>
+  <text x="354" y="1753" class="key" text-anchor="middle">FK / UK*</text>
   <path class="rule" d="M40 1761 H390"/>
-  <text x="52" y="1778" class=""><title>REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes</title>shortlink_id</text>
-  <text x="222" y="1778" class="">INTEGER</text>
-  <text x="354" y="1778" class="key" text-anchor="middle">FK / UK*</text>
+  <text x="52" y="1778" class=""><title>PRIMARY KEY, 1–64 characters</title>short_code</text>
+  <text x="222" y="1778" class="">TEXT</text>
+  <text x="354" y="1778" class="key" text-anchor="middle">PK</text>
   <path class="rule" d="M40 1786 H390"/>
   <text x="52" y="1803" class=""><title>Nullable</title>retired_at</text>
   <text x="222" y="1803" class="">TIMESTAMPTZ</text>
@@ -266,6 +266,12 @@
   <text x="222" y="1828" class="">TIMESTAMPTZ</text>
   <text x="354" y="1828" class="key" text-anchor="middle"></text>
   </g>
+  <rect x="40" y="1850" width="350" height="140" rx="8" fill="#E7F0F7" stroke="#668DB0"/>
+  <text x="52" y="1877" class="heading">Code lifecycle</text>
+  <text x="52" y="1904" style="font-size:10px" class="note">In use: shortlink_id joins to short_urls;</text>
+  <text x="52" y="1925" style="font-size:10px" class="note">retired_at is NULL.</text>
+  <text x="52" y="1946" style="font-size:10px" class="note">Retired: shortlink_id is NULL;</text>
+  <text x="52" y="1967" style="font-size:10px" class="note">retired_at has a date; code stays reserved.</text>
   <g id="qrcodes" role="group" aria-label="qrcodes">
   <rect x="440" y="1035" width="350" height="468" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M448 1035 H782 Q790 1035 790 1043 V1073 H440 V1043 Q440 1035 448 1035Z" fill="#2F6496"/>
@@ -287,11 +293,11 @@
   <text x="622" y="1170" class="">TEXT</text>
   <text x="754" y="1170" class="key" text-anchor="middle"></text>
   <path class="rule" d="M440 1178 H790"/>
-  <text x="452" y="1195"><title>NOT NULL UNIQUE, Max 64 characters, e.g. qr123</title>tracking_code</text>
+  <text x="452" y="1195"><title>NOT NULL UNIQUE, Max 64 characters</title>tracking_code</text>
   <text x="622" y="1195" class="">TEXT</text>
   <text x="754" y="1195" class="key" text-anchor="middle">UK</text>
   <path class="rule" d="M440 1203 H790"/>
-  <text x="452" y="1220"><title>NOT NULL UNIQUE, public scan path, e.g. /q/qr123</title>qr_code_url</text>
+  <text x="452" y="1220"><title>NOT NULL UNIQUE, public scan path</title>qr_code_url</text>
   <text x="622" y="1220">TEXT</text>
   <text x="754" y="1220" class="key" text-anchor="middle">UK</text>
   <g transform="translate(0 25)">
@@ -340,11 +346,6 @@
   <text x="622" y="1470" class="">TIMESTAMPTZ</text>
   <text x="754" y="1470" class="key" text-anchor="middle"></text>
   </g>
-  <g aria-label="QR code example">
-    <text x="630" y="1530" class="note">tracking_code = qr123</text>
-    <text x="630" y="1550" class="note">qr_code_url = /q/qr123</text>
-    <text x="630" y="1570" class="note">GET /q/qr123 → scan → 302</text>
-  </g>
   </g>
   <g id="barcodes" role="group" aria-label="barcodes">
   <rect x="840" y="1035" width="350" height="443" rx="8" fill="white" stroke="#668DB0"/>
@@ -367,11 +368,11 @@
   <text x="1022" y="1170" class="">TEXT</text>
   <text x="1154" y="1170" class="key" text-anchor="middle"></text>
   <path class="rule" d="M840 1178 H1190"/>
-  <text x="852" y="1195"><title>NOT NULL UNIQUE, Max 64 characters, e.g. bar456</title>tracking_code</text>
+  <text x="852" y="1195"><title>NOT NULL UNIQUE, Max 64 characters</title>tracking_code</text>
   <text x="1022" y="1195" class="">TEXT</text>
   <text x="1154" y="1195" class="key" text-anchor="middle">UK</text>
   <path class="rule" d="M840 1203 H1190"/>
-  <text x="852" y="1220"><title>NOT NULL UNIQUE, public scan path, e.g. /b/bar456</title>barcode_url</text>
+  <text x="852" y="1220"><title>NOT NULL UNIQUE, public scan path</title>barcode_url</text>
   <text x="1022" y="1220">TEXT</text>
   <text x="1154" y="1220" class="key" text-anchor="middle">UK</text>
   <g transform="translate(0 25)">
@@ -416,11 +417,6 @@
   <text x="852" y="1470" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
   <text x="1022" y="1470" class="">TIMESTAMPTZ</text>
   <text x="1154" y="1470" class="key" text-anchor="middle"></text>
-  <g aria-label="Barcode example">
-    <text x="1030" y="1530" class="note">tracking_code = bar456</text>
-    <text x="1030" y="1550" class="note">barcode_url = /b/bar456</text>
-    <text x="1030" y="1570" class="note">Planned GET /b/bar456 → scan → 302</text>
-  </g>
   </g>
   <g id="analytics" role="group" aria-label="analytics">
   <rect x="445" y="1668" width="745" height="293" rx="8" fill="white" stroke="#668DB0"/>

@@ -15,6 +15,7 @@ DROP TABLE IF EXISTS analytics;
 DROP TABLE IF EXISTS barcodes;
 DROP TABLE IF EXISTS qrcodes;
 DROP TABLE IF EXISTS short_codes;
+DROP TABLE IF EXISTS short_code_registry;
 DROP TABLE IF EXISTS short_url_users;
 DROP TABLE IF EXISTS short_urls;
 DROP TABLE IF EXISTS users;
@@ -124,17 +125,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
         copy_format
     ) WHERE path_style <> 'automatic' AND is_active;
 
--- The API retires the current code before deleting short_urls; SET NULL keeps the reservation.
-CREATE TABLE short_codes (
-    short_code TEXT,
+-- Retain every assigned code. Deleting a link retires its code, then SET NULL preserves the reservation.
+CREATE TABLE short_code_registry (
     shortlink_id INTEGER REFERENCES short_urls(shortlink_id) ON DELETE SET NULL,
+    short_code TEXT,
     retired_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT short_codes_pkey PRIMARY KEY (short_code),
-    CONSTRAINT short_codes_length_check CHECK (
+    CONSTRAINT short_code_registry_pkey PRIMARY KEY (short_code),
+    CONSTRAINT short_code_registry_length_check CHECK (
         char_length(short_code) BETWEEN 1 AND 64 AND BTRIM(short_code) <> ''
     ),
-    CONSTRAINT short_codes_current_link_check CHECK (retired_at IS NOT NULL OR shortlink_id IS NOT NULL)
+    CONSTRAINT short_code_registry_current_link_check CHECK (retired_at IS NOT NULL OR shortlink_id IS NOT NULL)
 );
 
 -- Keep one current public code path on each short URL record.
@@ -142,11 +143,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_code
     ON short_urls (short_code) WHERE short_code IS NOT NULL;
 
 -- Allow one current public ending per link.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_current
-    ON short_codes (shortlink_id) WHERE retired_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_registry_current
+    ON short_code_registry (shortlink_id) WHERE retired_at IS NULL;
 
 -- Find the short codes associated with a link.
-CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
+CREATE INDEX IF NOT EXISTS idx_short_code_registry_link ON short_code_registry (shortlink_id);
 
 CREATE TABLE qrcodes (
     qrcode_id SERIAL,

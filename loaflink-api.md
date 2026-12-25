@@ -557,7 +557,7 @@ Reject unknown fields. A request containing only `original_url` uses automatic m
 **How LoafLink creates the link**
 
 1. Trim the destination and look for an active link. Automatic links match by exact destination and automatic style across all accounts. Other styles also require the same domain, style, custom path, title and copy format.
-2. For a new link, choose an ending and prefix it with `loaflink/`. Save the full code in both `short_urls.short_code` and `short_codes.short_code`. Save the public path or URL in `short_urls.short_link`.
+2. For a new link, choose an ending and prefix it with `loaflink/`. Save the full code in both `short_urls.short_code` and `short_code_registry.short_code`. Save the public path or URL in `short_urls.short_link`.
 3. For both creation and reuse, ensure the caller has a row in `short_url_users`. Accounts that share a link also share its click history.
 
 | Path style | How to choose the ending |
@@ -639,7 +639,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Redirect Notes**
 
-- The route accepts slashes in `short_code`. It looks up a current reservation in `short_codes` and also accepts legacy records stored without the `loaflink/` prefix.
+- The route accepts slashes in `short_code`. It looks up a current reservation in `short_code_registry` and also accepts legacy records stored without the `loaflink/` prefix.
 - Insert one analytics event for the successful redirect.
 
 #### 3.3. Delete a short link

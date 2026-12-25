@@ -75,7 +75,7 @@ class ShortUrls(Base):
     # The account that first created this globally shareable link record.
     created_by_user_id = Column(Integer, ForeignKey("users.user_id", ondelete="SET NULL"))
     original_url = Column(Text, nullable=False)
-    # Current public code path; short_codes keeps the historical reservation registry.
+    # Current public code path; short_code_registry keeps historical reservations.
     short_code = Column(Text, unique=True)
     # Generated short URL; absolute when a custom domain is supplied, otherwise a path.
     short_link = Column(Text, nullable=False, unique=True)
@@ -106,12 +106,12 @@ class ShortUrlUsers(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
 
 
-class ShortCodes(Base):
-    __tablename__ = "short_codes"
+class ShortCodeRegistry(Base):
+    __tablename__ = "short_code_registry"
 
     # Keep old public codes reserved after a link changes or is deleted.
-    short_code = Column(Text, primary_key=True)
     shortlink_id = Column(Integer, ForeignKey("short_urls.shortlink_id", ondelete="SET NULL"))
+    short_code = Column(Text, primary_key=True)
     # A null retirement time marks the current code.
     retired_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)

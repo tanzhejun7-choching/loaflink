@@ -8,10 +8,10 @@ Use an internal ID to read a saved record while signed in. Open the saved public
 
 | Operation | Example request | Database lookup or write | Analytics |
 |---|---|---|---|
-| Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and the current `short_codes` entry. Add the caller to `short_url_users`. | No click |
+| Create or reuse a short link | `POST /short-links/create` | Save or reuse `short_urls` and the current `short_code_registry` entry. Add the caller to `short_url_users`. | No click |
 | Read a short link | `GET /short-links/42/read` | Match `shortlink_id = 42` and the caller’s association. | Read shared `clicks` |
 | Delete a custom short link | `DELETE /short-links/42/delete` | Require `created_by_user_id = caller`; retire its code, then delete the link. | Click rows cascade on delete |
-| Follow a short link | `GET /loaflink/about-us` | Find the current `short_codes.short_code = 'loaflink/about-us'` and its destination. | One `click` for link 42 |
+| Follow a short link | `GET /loaflink/about-us` | Find the current `short_code_registry.short_code = 'loaflink/about-us'` and its destination. | One `click` for link 42 |
 | Create or reuse a QR code | `POST /qr-codes/create` | Find a matching usable record for the caller or insert into `qrcodes`. | Read `scans` |
 | Read a QR code | `GET /qr-codes/57` | Match `qrcode_id = 57` and the caller’s `user_id`. | Read `scans` |
 | Delete a QR code | `DELETE /qr-codes/57/delete` | Match `qrcode_id = 57` and the caller’s `user_id`, then delete it. | Scan rows cascade on delete |
@@ -25,7 +25,7 @@ Use an internal ID to read a saved record while signed in. Open the saved public
 
 For short-link read and delete, use `42` as `shortlink_id`; delete only succeeds for a custom link created by the caller. For QR and barcode read/delete, use the corresponding owned record ID. For public redirects, use `loaflink/about-us` in `short_code`, `qr123` in the QR `tracking_code`, or `bar456` in the barcode `tracking_code`. Replace these examples with values from the creation response.
 
-[Short link storage](#table-short_urls) · [Account associations](#table-short_url_users) · [Code reservations](#table-short_codes) · [QR storage and migration](#table-qrcodes) · [Barcode storage and migration](#table-barcodes) · [Analytics](#table-analytics)
+[Short link storage](#table-short_urls) · [Account associations](#table-short_url_users) · [Code reservations](#table-short_code_registry) · [QR storage and migration](#table-qrcodes) · [Barcode storage and migration](#table-barcodes) · [Analytics](#table-analytics)
 
 ## Entity Relationship Diagram
 
@@ -289,54 +289,58 @@ CREATE INDEX IF NOT EXISTS idx_short_url_users_link
 
 ---
 
-### Table: **short_codes**
+### Table: **short_code_registry**
 
 **Purpose** — Stores public short codes, identifies the link each current code opens, and reserves retired endings.
 
+**How to read the rows** — An in-use code has a `shortlink_id` and `retired_at = NULL`, so it joins to its `short_urls` row. For example, `short_code = 'loaflink/about-us'`, `shortlink_id = 42`, `retired_at = NULL` points to short URL 42. After that link is physically deleted, the same registry row remains with `shortlink_id = NULL` and `retired_at` set to the deletion time. The code remains reserved, but it no longer joins to `short_urls`.
+
+To rename an existing database table without losing its rows, run [`2026_12_24_rename_short_codes_to_short_code_registry.sql`](fastapi/migrations/2026_12_24_rename_short_codes_to_short_code_registry.sql) once.
+
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| short_code | TEXT | PRIMARY KEY, 1–64 characters | Reserved public code, e.g. `loaflink/about-us`. Older rows may contain only `about-us`. |
 | shortlink_id | INTEGER | REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes | Link record associated with the ending |
+| short_code | TEXT | PRIMARY KEY, 1–64 characters | Reserved public code, e.g. `loaflink/about-us`. Older rows may contain only `about-us`. |
 | retired_at | TIMESTAMPTZ | Nullable | When the address permanently stopped redirecting |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the ending was reserved |
 
 **Indexes:**
-- UNIQUE INDEX `short_codes_pkey` on `short_code`, created by the primary key
+- UNIQUE INDEX `short_code_registry_pkey` on `short_code`, created by the primary key
   - **Use case**. Prevent both current and retired endings from being assigned again.
 
-- UNIQUE INDEX `idx_short_code_current` on `shortlink_id` for current codes
+- UNIQUE INDEX `idx_short_code_registry_current` on `shortlink_id` for current codes
   - **Use case**. Find a link’s current public address and enforce at most one current code per link.
-- INDEX `idx_short_code_link` on `shortlink_id`
+- INDEX `idx_short_code_registry_link` on `shortlink_id`
   - **Use case**. Find current and retired codes tied to a link when permanently deleting the link.
 
 **SQL for creating the table:**
 
 ```sql
-CREATE TABLE IF NOT EXISTS short_codes (
-    short_code TEXT,
+CREATE TABLE IF NOT EXISTS short_code_registry (
     shortlink_id INTEGER REFERENCES short_urls(shortlink_id) ON DELETE SET NULL,
+    short_code TEXT,
     retired_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT short_codes_pkey PRIMARY KEY (short_code),
-    CONSTRAINT short_codes_length_check CHECK (
+    CONSTRAINT short_code_registry_pkey PRIMARY KEY (short_code),
+    CONSTRAINT short_code_registry_length_check CHECK (
         char_length(short_code) BETWEEN 1 AND 64 AND BTRIM(short_code) <> ''
     ),
-    CONSTRAINT short_codes_current_link_check CHECK (retired_at IS NOT NULL OR shortlink_id IS NOT NULL)
+    CONSTRAINT short_code_registry_current_link_check CHECK (retired_at IS NOT NULL OR shortlink_id IS NOT NULL)
 );
 
 -- Allow one current public ending per link.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_current
-    ON short_codes (shortlink_id) WHERE retired_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_registry_current
+    ON short_code_registry (shortlink_id) WHERE retired_at IS NULL;
 
 -- Find the short codes associated with a link.
-CREATE INDEX IF NOT EXISTS idx_short_code_link ON short_codes (shortlink_id);
+CREATE INDEX IF NOT EXISTS idx_short_code_registry_link ON short_code_registry (shortlink_id);
 ```
 
 **Current codes and redirect lookup**
 
 - A row with `retired_at IS NULL` is current. The partial unique index permits at most one current code per link. The primary key keeps retired codes reserved.
 - The detail route reads `short_urls.short_code` and falls back to the current registry entry when the field is empty. It adds the prefix to legacy values in the response.
-- The public route looks up the full code in `short_codes`, then tries the legacy ending. It filters out retired rows, so a retired-only match currently returns `404`. The API proposal calls for `410` for retired codes. An inactive or expired destination already returns `410`.
+- The public route looks up the full code in `short_code_registry`, then tries the legacy ending. It filters out retired rows, so a retired-only match currently returns `404`. The API proposal calls for `410` for retired codes. An inactive or expired destination already returns `410`.
 
 ---
 
@@ -948,7 +952,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 - **Automatic creation.** One automatic record per trimmed destination is shared globally. The API reuses active matches. An inactive row still occupies the unique index entry.
 - **Custom creation.** Identical active configurations can be shared. A different available ending creates a separate link to the same destination while preserving the original link and its history.
 - **Editing is pending.** Changing a shared row would affect every associated account. A future code change would need to retire the old reservation, reserve the new code and update both saved fields in one transaction while keeping the same `shortlink_id` and history.
-- **Relationship.** `short_codes.shortlink_id` references `short_urls.shortlink_id`. A link can have at most one current code and multiple retired codes. A retired code can remain reserved after its link is deleted.
+- **Relationship.** `short_code_registry.shortlink_id` references `short_urls.shortlink_id`. A link can have at most one current code and multiple retired codes. A retired code can remain reserved after its link is deleted.
 
 ## Notes on Implementation
 
@@ -958,8 +962,8 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - Access tokens identify an `account_sessions` row. Check session revocation and the inactivity deadline on authenticated requests and refresh. A website activity signal extends inactivity. Refresh updates the access credential lifetime.
    - An eligible account has at most one current reset link. A new request replaces both reset fields in `users`. Lock the account row and recheck the digest and expiry before changing the password. Clear both reset fields and revoke website sessions in the same transaction. A signed-in password change also clears pending reset credentials and revokes website sessions.
 2. **Short-link customization**
-   - [Short link creation](#table-short_urls) writes the full code to both `short_urls.short_code` and `short_codes.short_code`. The URL in `short_link` includes a leading slash and an optional HTTPS host. A reused link keeps its saved URL.
-   - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_codes) controls public routing. Before permanent deletion, the API retires the current code; `ON DELETE SET NULL` then clears its link ID while preserving the reservation.
+   - [Short link creation](#table-short_urls) writes the full code to both `short_urls.short_code` and `short_code_registry.short_code`. The URL in `short_link` includes a leading slash and an optional HTTPS host. A reused link keeps its saved URL.
+   - [Account associations](#table-short_url_users) control detail access. The [code registry](#table-short_code_registry) controls public routing. Before permanent deletion, the API retires the current code; `ON DELETE SET NULL` then clears its link ID while preserving the reservation.
 3. **QR code and barcode generation**
    - QR and barcode creation and detail routes return their saved public paths. QR codes use `qr_code_url`; barcodes use `barcode_url`. Their delete routes require the owning user and cascade to the resource's analytics rows.
    - All three QR handlers use synchronous `def` with SQLAlchemy `Session`. Route parameters use one line each and four spaces of indentation. The create and detail handlers build their responses inline. Inside `db.execute()`, put `select()`, `.where()` and each filter on separate lines. Use `.scalar_one_or_none()` for a single record and `.scalar_one()` for a count.

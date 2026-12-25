@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import Optional
 
 from .auth import db_dependency, user_dependency
-from ..models import Analytics, ShortCodes, ShortUrls, ShortUrlUsers
+from ..models import Analytics, ShortCodeRegistry, ShortUrls, ShortUrlUsers
 
 
 router = APIRouter(
@@ -91,8 +91,6 @@ class ShortlinkResponse(ShortlinkCreate):
     created_by_user_id: int | None
 
 
-class ShortlinkDeleteResponse(BaseModel):
-    message: str
 
 @router.post("/create", response_model=ShortlinkResponse,status_code=status.HTTP_201_CREATED)
 async def create_short_url(user: user_dependency,
@@ -165,13 +163,13 @@ async def create_short_url(user: user_dependency,
             db.add(link)
             # Flush assigns the record ID and can raise on a code already in use.
             db.flush()
-            db.add(ShortCodes(short_code=public_code, shortlink_id=link.shortlink_id))
+            db.add(ShortCodeRegistry(short_code=public_code, shortlink_id=link.shortlink_id))
         else:
             # Reuse the current public ending belonging to the shared link record.
             short_code = db.execute(
-                select(ShortCodes.short_code).where(
-                    ShortCodes.shortlink_id == link.shortlink_id,
-                    ShortCodes.retired_at.is_(None),
+                select(ShortCodeRegistry.short_code).where(
+                    ShortCodeRegistry.shortlink_id == link.shortlink_id,
+                    ShortCodeRegistry.retired_at.is_(None),
                 )
             ).scalar_one_or_none()
             if short_code is None:
@@ -220,7 +218,7 @@ class ShortlinkDetail(ShortlinkResponse):
     expires_at: datetime.datetime | None
 
 
-@router.get("/{shortlink_id}/read", response_model=ShortlinkDetail)
+@router.get("/{shortlink_id}/detail", response_model=ShortlinkDetail)
 def get_short_url(
     user: user_dependency,
     db: db_dependency,
@@ -243,9 +241,9 @@ def get_short_url(
     short_code = link.short_code
     if not short_code:
         short_code = db.scalar(
-            select(ShortCodes.short_code).where(
-                ShortCodes.shortlink_id == shortlink_id,
-                ShortCodes.retired_at.is_(None),
+            select(ShortCodeRegistry.short_code).where(
+                ShortCodeRegistry.shortlink_id == shortlink_id,
+                ShortCodeRegistry.retired_at.is_(None),
             )
         )
     if not short_code or not link.short_link:
@@ -291,10 +289,10 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
     full_short_code = short_code.strip("/")
     link = db.execute(
         select(ShortUrls)
-        .join(ShortCodes, ShortCodes.shortlink_id == ShortUrls.shortlink_id)
+        .join(ShortCodeRegistry, ShortCodeRegistry.shortlink_id == ShortUrls.shortlink_id)
         .where(
-            ShortCodes.short_code == full_short_code,
-            ShortCodes.retired_at.is_(None),
+            ShortCodeRegistry.short_code == full_short_code,
+            ShortCodeRegistry.retired_at.is_(None),
         )
     ).scalar_one_or_none()
 
@@ -302,10 +300,10 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
     if link is None:
         link = db.execute(
             select(ShortUrls)
-            .join(ShortCodes, ShortCodes.shortlink_id == ShortUrls.shortlink_id)
+            .join(ShortCodeRegistry, ShortCodeRegistry.shortlink_id == ShortUrls.shortlink_id)
             .where(
-                ShortCodes.short_code == full_short_code.removeprefix("loaflink/"),
-                ShortCodes.retired_at.is_(None),
+                ShortCodeRegistry.short_code == full_short_code.removeprefix("loaflink/"),
+                ShortCodeRegistry.retired_at.is_(None),
             )
         ).scalar_one_or_none()
 
@@ -333,6 +331,10 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
 # --------------------------------------
 # Delete a saved short link
 # --------------------------------------
+
+class ShortlinkDeleteResponse(BaseModel):
+    message: str
+
 @router.delete("/{shortlink_id}/delete", response_model=ShortlinkDeleteResponse, status_code=status.HTTP_200_OK)
 def delete_short_link(
     user: user_dependency,
@@ -366,9 +368,9 @@ def delete_short_link(
 
     # Retire the current code before deleting its link; the registry keeps it reserved.
     current_code = db.execute(
-        select(ShortCodes).where(
-            ShortCodes.shortlink_id == shortlink_id,
-            ShortCodes.retired_at.is_(None),
+        select(ShortCodeRegistry).where(
+            ShortCodeRegistry.shortlink_id == shortlink_id,
+            ShortCodeRegistry.retired_at.is_(None),
         )
     ).scalar_one_or_none()
     if current_code is not None:
