@@ -194,10 +194,49 @@ def create_qrcode(
 
 
 # --------------------------------------
-# Get a QR code
+# Get all QR codes saved by the current user
 # --------------------------------------
 @router.get(
-    "/{qrcode_id}",
+    "/all/detail",
+    response_model=list[QRcodeResponse],
+    status_code=status.HTTP_200_OK,
+)
+def get_all_qrcodes(
+    user: user_dependency,
+    db: db_dependency,
+) -> list[QRcodeResponse]:
+    # Aggregate scan counts once instead of querying analytics separately for every QR code.
+    scan_counts = (
+        select(
+            Analytics.qrcode_id.label("qrcode_id"),
+            func.count(Analytics.event_id).label("scans"),
+        )
+        .where(Analytics.event_type == "scan")
+        .group_by(Analytics.qrcode_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(QRcodes, func.coalesce(scan_counts.c.scans, 0))
+        .outerjoin(scan_counts, scan_counts.c.qrcode_id == QRcodes.qrcode_id)
+        .where(QRcodes.user_id == user.user_id)
+        .order_by(QRcodes.created_at.desc(), QRcodes.qrcode_id.desc())
+    ).all()
+
+    # A list endpoint returns an empty list when the user has not saved any QR codes.
+    response_items = []
+    for qrcode, scans in rows:
+        response_data = QRcodeResponse.model_validate(qrcode).model_dump()
+        response_data["scans"] = scans
+        response_items.append(QRcodeResponse(**response_data))
+
+    return response_items
+
+
+# --------------------------------------
+# Get a QR code by ID
+# --------------------------------------
+@router.get(
+    "/{qrcode_id}/detail",
     response_model=QRcodeResponse,
     status_code=status.HTTP_200_OK,
 )

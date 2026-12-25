@@ -180,9 +180,52 @@ def create_barcode(
     return BarcodeResponse(**response_data)
 
 # --------------------------------------
-# Get a barcode
+# Get all barcodes saved by the current user
 # --------------------------------------
-@router.get("/{barcode_id}",response_model=BarcodeResponse,status_code=status.HTTP_200_OK,)
+@router.get(
+    "/all/detail",
+    response_model=list[BarcodeResponse],
+    status_code=status.HTTP_200_OK,
+)
+def get_all_barcodes(
+    user: user_dependency,
+    db: db_dependency,
+) -> list[BarcodeResponse]:
+    # Aggregate scan counts once instead of querying analytics separately for every barcode.
+    scan_counts = (
+        select(
+            Analytics.barcode_id.label("barcode_id"),
+            func.count(Analytics.event_id).label("scans"),
+        )
+        .where(Analytics.event_type == "scan")
+        .group_by(Analytics.barcode_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Barcodes, func.coalesce(scan_counts.c.scans, 0))
+        .outerjoin(scan_counts, scan_counts.c.barcode_id == Barcodes.barcode_id)
+        .where(Barcodes.user_id == user.user_id)
+        .order_by(Barcodes.created_at.desc(), Barcodes.barcode_id.desc())
+    ).all()
+
+    # A list endpoint returns an empty list when the user has not saved any barcodes.
+    response_items = []
+    for barcode, scans in rows:
+        response_data = BarcodeResponse.model_validate(barcode).model_dump()
+        response_data["scans"] = scans
+        response_items.append(BarcodeResponse(**response_data))
+
+    return response_items
+
+
+# --------------------------------------
+# Get a barcode by ID
+# --------------------------------------
+@router.get(
+    "/{barcode_id}/detail",
+    response_model=BarcodeResponse,
+    status_code=status.HTTP_200_OK,
+)
 def get_barcode(
     user: user_dependency,
     db: db_dependency,

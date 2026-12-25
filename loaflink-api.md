@@ -806,13 +806,27 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **QR Code Creation Notes**
 
-- Creation saves `qr_code_url` with its leading slash and route prefix, for example `/q/qr123`. Reusing a matching QR code or calling `GET /qr-codes/{qrcode_id}` returns that same path. Use it directly for the redirect in section 4.3.
+- Creation saves `qr_code_url` with its leading slash and route prefix, for example `/q/qr123`. Reusing a matching QR code or reading its detail returns that same path. Use it directly for the redirect in section 4.3.
 - Reuse the newest active, unexpired record with the same owner, destination, title and design settings. A different design can share the same destination. The current route returns `201` for both creation and reuse.
 - QR code settings are not updated in place. Create a separate QR code to save different settings.
 
-**Read a saved QR code**
+**Read one saved QR code**
 
-Send an authenticated `GET /qr-codes/{qrcode_id}` with a positive integer ID, for example `GET /qr-codes/57`. The response is `200 OK` with the same fields shown above and the current scan total. Missing records and records owned by someone else return `404`. Reading the record does not register a scan.
+Send an authenticated `GET /qr-codes/{qrcode_id}/detail` with a positive integer ID, for example `GET /qr-codes/57/detail`. The response is `200 OK` with the same fields shown above and the current scan total. Missing records and records owned by someone else return `404`. Reading the record does not register a scan.
+
+**Read all saved QR codes**
+
+**Purpose** — Return every QR code saved by the signed-in user with its current scan total.
+
+**Endpoint** — `/qr-codes/all/detail`
+
+**Method** — `GET`
+
+**Authentication** — LoafLink account access token in the Authorization header.
+
+**Response** — `200 OK` with an array of QR code detail objects, ordered newest first. Each object has the same fields as the single-code detail response. Return `[]` when the user has no saved QR codes. Reading the list does not register scans.
+
+**Errors** — `401` for invalid or expired credentials.
 
 #### 4.2. Get a QR code image
 
@@ -1066,11 +1080,11 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 - Save `barcode_url` as the scan path including the leading slash and prefix, for example `/b/bar456`. Return the stored path and keep the destination in `original_url`.
 - Different barcode records may share the same destination.
 
-#### Get a saved barcode
+**Read one saved barcode**
 
 **Purpose** — Read a saved barcode's settings, public URL, and current scan total.
 
-**Endpoint** — `/barcode/{barcode_id}`
+**Endpoint** — `/barcode/{barcode_id}/detail`
 
 **Method** — `GET`
 
@@ -1079,6 +1093,20 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 **Response** — `200 OK` with the barcode fields shown in section 5.1, plus its current `scans` count.
 
 **Errors** — `401` for invalid credentials; `404` if the barcode is missing or belongs to another account; `422` for an invalid ID.
+
+**Read all saved barcodes**
+
+**Purpose** — Return every barcode saved by the signed-in user with its current scan total.
+
+**Endpoint** — `/barcode/all/detail`
+
+**Method** — `GET`
+
+**Authentication** — LoafLink account access token.
+
+**Response** — `200 OK` with an array of barcode detail objects, ordered newest first. Each object has the same fields as the single-barcode detail response. Return `[]` when the user has no saved barcodes. Reading the list does not register scans.
+
+**Errors** — `401` for invalid or expired credentials.
 
 #### 5.2. Get a barcode image
 
