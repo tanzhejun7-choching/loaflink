@@ -20,7 +20,7 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 - **Paths.** Use the paths in sections 3–5 directly on the local FastAPI server when those routes are available. The proposed deployment prefixes management endpoints with `/api`. Public redirects use paths such as `/about-us`, `/q/qr123` and `/b/bar456` without this prefix. Management routes use internal record IDs and public redirects use public codes.
 - **Authentication.** Follow each endpoint’s **Authentication** field. Send tokens as `Authorization: Bearer <token>`. App tokens work on endpoints that explicitly accept them and require the listed scopes. The credential identifies the account. Public redirects are open to visitors.
 - **Request format.** Each endpoint specifies its path parameters, query parameters, and body. Use `application/json` for JSON, `multipart/form-data` for files, and `application/x-www-form-urlencoded` for OAuth token forms.
-- **Dates and times.** Analytics date filters use `YYYY-MM-DD` in the `America/Toronto` time zone. Event timestamps remain time-zone-aware.
+- **Dates and times.** Analytics date filters use `YYYY-MM-DD` in UTC. Timestamps include a time zone.
 - **Responses.** See the status code reference below. A `204` has an empty body. A public `302` sends the destination in the `Location` header. Most application errors include `error.code` and `error.message`. OAuth and per-row bulk errors are documented on their endpoints.
 
 ### Status Codes
@@ -1091,20 +1091,20 @@ Deletion removes the barcode and its associated scan analytics.
 
 **Purpose** — Return totals, daily activity, and top resources across resources owned by the signed-in account.
 
-**Endpoint** — `/analytics/summary/{start_date}-to-{end_date}`
+**Endpoint** — `/analytics/summary`
 
 **Method** — `GET`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Path parameters and validation**
+**Query parameters and validation**
 
-| Parameter    | Required | Validation                                                             |
-| ------------ | -------- | ---------------------------------------------------------------------- |
-| `start_date` | Yes      | First included day, as a valid calendar date in `YYYY-MM-DD` format.   |
-| `end_date`   | Yes      | Last included day, as a valid date on or after `start_date`.           |
+| Parameter    | Required          | Validation                                                             |
+| ------------ | ----------------- | ---------------------------------------------------------------------- |
+| `start_date` | With `end_date`   | First included day. Use a valid calendar date in `YYYY-MM-DD` format.  |
+| `end_date`   | With `start_date` | Last included day. Use a valid calendar date on or after `start_date`. |
 
-Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/Toronto` time zone. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
+Omit both dates to use the seven calendar days ending today in UTC. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
 
 **Response**
 
@@ -1114,7 +1114,7 @@ Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/T
 {
   "start_date": "2026-11-28",
   "end_date": "2026-11-29",
-  "timezone": "America/Toronto",
+  "timezone": "UTC",
   "total_short_links": 1,
   "total_qr_codes": 1,
   "total_barcodes": 1,
@@ -1169,7 +1169,7 @@ Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/T
 
 #### Reporting Notes
 
-- **Date range.** Interpret `start_date` and `end_date` as calendar dates in `America/Toronto`. Include events from the start of `start_date` up to, but excluding, the start of the day after `end_date`. Convert those local boundaries to UTC when comparing with stored event timestamps. The response reports `timezone: "America/Toronto"`.
+- **Date range.** Use UTC. Include events from midnight UTC on `start_date` up to, but excluding, midnight UTC on the day after `end_date`. The response reports the date range and `timezone: "UTC"`.
 - **Resource counts.** `total_short_links`, `total_qr_codes`, and `total_barcodes` count currently owned resources, including inactive items, independently of the selected date range.
 - **Activity counts.** Clicks and scans count recorded redirect events for the selected period. The same visitor may generate multiple events. Outside Analytics reports, resource response fields `clicks` and `scans` show all-time totals derived from the event table. Image views and downloads are excluded. Daily series include every selected date, with zero counts on days without activity.
 - **Rankings and comparison.** Rank each resource type by its event count in the selected period. To compare periods, request the immediately preceding range with the same number of calendar days.
@@ -1195,7 +1195,7 @@ Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/T
 | `start_date` | With `end_date`   | First included day. Use a valid calendar date in `YYYY-MM-DD` format.  |
 | `end_date`   | With `start_date` | Last included day. Use a valid calendar date on or after `start_date`. |
 
-Omit both dates to use the seven calendar days ending today in `America/Toronto`. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
+Omit both dates to use the seven calendar days ending today in UTC. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
 
 **Response**
 
@@ -1208,7 +1208,7 @@ Omit both dates to use the seven calendar days ending today in `America/Toronto`
   "original_url": "https://example.com/about",
   "start_date": "2026-11-28",
   "end_date": "2026-11-29",
-  "timezone": "America/Toronto",
+  "timezone": "UTC",
   "clicks": 7,
   "click_data": {
     "daily": [
@@ -1268,7 +1268,7 @@ Omit both dates to use the seven calendar days ending today in `America/Toronto`
 | `start_date` | With `end_date`   | First included day. Use a valid calendar date in `YYYY-MM-DD` format.  |
 | `end_date`   | With `start_date` | Last included day. Use a valid calendar date on or after `start_date`. |
 
-Omit both dates to use the seven calendar days ending today in `America/Toronto`. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
+Omit both dates to use the seven calendar days ending today in UTC. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
 
 **Response**
 
@@ -1281,7 +1281,7 @@ Omit both dates to use the seven calendar days ending today in `America/Toronto`
   "original_url": "https://example.com/about",
   "start_date": "2026-11-28",
   "end_date": "2026-11-29",
-  "timezone": "America/Toronto",
+  "timezone": "UTC",
   "scans": 2,
   "scan_data": {
     "daily": [
@@ -1341,7 +1341,7 @@ Omit both dates to use the seven calendar days ending today in `America/Toronto`
 | `start_date` | With `end_date`   | First included day. Use a valid calendar date in `YYYY-MM-DD` format.  |
 | `end_date`   | With `start_date` | Last included day. Use a valid calendar date on or after `start_date`. |
 
-Omit both dates to use the seven calendar days ending today in `America/Toronto`. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
+Omit both dates to use the seven calendar days ending today in UTC. See [Reporting Notes](#reporting-notes) for how dates and counts are calculated.
 
 **Response**
 
@@ -1354,7 +1354,7 @@ Omit both dates to use the seven calendar days ending today in `America/Toronto`
   "original_url": "https://example.com/about",
   "start_date": "2026-11-28",
   "end_date": "2026-11-29",
-  "timezone": "America/Toronto",
+  "timezone": "UTC",
   "scans": 1,
   "scan_data": {
     "daily": [

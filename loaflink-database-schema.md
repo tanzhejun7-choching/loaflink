@@ -654,7 +654,7 @@ For visitor metadata, `device_type = 'mobile'` passes and `device_type = 'phone'
 
 | View | Data used |
 |------|-----------|
-| Overview totals and daily activity | Filter by short link association or QR and barcode ownership. Count events by format and `America/Toronto` calendar day within the requested range. |
+| Overview totals and daily activity | Filter by short link association or QR and barcode ownership. Count events by format and UTC calendar day within the requested range. |
 | Saved-resource history counts | Count events for each accessible resource across all dates. Items without events return zero. |
 | Resource counts | Count the user’s rows in `short_url_users`, `qrcodes` and `barcodes`, including resources with zero events. |
 | Previous period | Run the same query for the preceding range of equal length. |
@@ -962,7 +962,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
    - All three QR handlers use synchronous `def` with SQLAlchemy `Session`. Route parameters use one line each and four spaces of indentation. The create and detail handlers build their responses inline. Inside `db.execute()`, put `select()`, `.where()` and each filter on separate lines. Use `.scalar_one_or_none()` for a single record and `.scalar_one()` for a count.
    - Planned image rendering will encode the absolute tracking address and apply the saved design. QR codes use `caption` to style “Scan me” or hide it with `none`. Barcodes display the text in `caption` and omit it when the value is `NULL`.
 4. **History and analytics**
-   - Interpret Analytics date filters and daily totals in `America/Toronto`. Convert the selected start date and the day after the selected end date to UTC timestamp bounds, then filter using `event_date >= start` and `event_date < end`. Group daily counts in the Toronto time zone.
+   - Use UTC for Analytics date filters and daily totals. Convert the selected start date and the day after the selected end date to timestamp bounds, then filter using `event_date >= start` and `event_date < end`. Group daily counts in the same time zone.
    - Saved-resource history lists active and inactive resources. Set `is_active` to enable or suspend public redirects.
    - Public redirects require an enabled, unexpired resource. Inactive and expired resources return `410 Gone`. Changing active status preserves existing events.
    - Insert one analytics row per successful redirect. Count event rows for totals and rankings. The three resource tables store no per-resource counters. If reporting becomes slow at higher volumes, add a rebuildable daily summary derived from events.
@@ -998,7 +998,7 @@ The following cache rules are proposed. Current short link and QR redirects quer
 | Purpose | Rule |
 |---------|------|
 | Public redirect cache | Look up routing data by resource type and public code. Read PostgreSQL on a cache miss or outage. Verify current resource status in PostgreSQL during the redirect transaction before recording activity. Invalidate affected entries after destination, status, code, or deletion changes commit. |
-| Analytics cache | Check account access before reading cache entries. Key results by account, resource or view, and Toronto-local date range. Use a short expiry for new activity. Invalidate affected results after permanent deletion. Read PostgreSQL on a miss or outage. |
+| Analytics cache | Check account access before reading cache entries. Key results by account, resource or view, and UTC date range. Use a short expiry for new activity. Invalidate affected results after permanent deletion. Read PostgreSQL on a miss or outage. |
 | OAuth authorization codes | Store the code digest and approved grant ID, app, callback, scopes, and applicable PKCE challenge in a dedicated Redis keyspace with a short time to live. Validate the binding and atomically consume the matching entry once. After consumption, recheck and lock the active grant in PostgreSQL before issuing tokens in a transaction. If the exchange cannot complete after consumption, start a new authorization. Discard pending code entries after restoring Redis from a backup. |
 
 PostgreSQL records website sessions, permissions, revocations, resource state, analytics events, and batch progress. Redis entries for authorization codes are temporary credentials with their own storage policy. Keep their keyspace distinct from ordinary caches.
