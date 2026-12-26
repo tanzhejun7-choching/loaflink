@@ -312,16 +312,11 @@ CREATE INDEX IF NOT EXISTS idx_token_grant
 CREATE TABLE account_sessions (
     session_id UUID,
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    refresh_token_hash TEXT NOT NULL,
-    idle_expires_at TIMESTAMPTZ NOT NULL,
     revoked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT account_sessions_pkey PRIMARY KEY (session_id),
-    CONSTRAINT account_sessions_hash_key UNIQUE (refresh_token_hash),
-    CONSTRAINT account_sessions_hash_check CHECK (refresh_token_hash COLLATE "C" ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT account_sessions_expiry_check CHECK (expires_at > created_at),
-    CONSTRAINT account_sessions_idle_check CHECK (idle_expires_at >= created_at)
+    CONSTRAINT account_sessions_expiry_check CHECK (expires_at > created_at)
 );
 
 -- Find credentials belonging to the same account.

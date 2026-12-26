@@ -534,10 +534,10 @@
   <text x="1954" y="1903" class="key" text-anchor="middle"></text>
   </g>
   <g id="account_sessions" role="group" aria-label="account_sessions">
-  <rect x="1240" y="1035" width="350" height="243" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="1240" y="1035" width="350" height="193" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M1248 1035 H1582 Q1590 1035 1590 1043 V1073 H1240 V1043 Q1240 1035 1248 1035Z" fill="#2F6496"/>
   <text x="1415" y="1060" class="name" text-anchor="middle">account_sessions</text>
-  <path class="rule" d="M1412 1073 V1278 M1518 1073 V1278"/>
+  <path class="rule" d="M1412 1073 V1228 M1518 1073 V1228"/>
   <text x="1252" y="1093" class="heading">Column name</text>
   <text x="1422" y="1093" class="heading">Data type</text>
   <text x="1554" y="1093" class="heading" text-anchor="middle">Key</text>
@@ -550,25 +550,17 @@
   <text x="1422" y="1145" class="">INTEGER</text>
   <text x="1554" y="1145" class="key" text-anchor="middle">FK</text>
   <path class="rule" d="M1240 1153 H1590"/>
-  <text x="1252" y="1170" class=""><title>NOT NULL UNIQUE, 64 lowercase hex characters</title>refresh_token_hash</text>
-  <text x="1422" y="1170" class="">TEXT</text>
-  <text x="1554" y="1170" class="key" text-anchor="middle">UK</text>
+  <text x="1252" y="1170" class=""><title>Nullable</title>revoked_at</text>
+  <text x="1422" y="1170" class="">TIMESTAMPTZ</text>
+  <text x="1554" y="1170" class="key" text-anchor="middle"></text>
   <path class="rule" d="M1240 1178 H1590"/>
-  <text x="1252" y="1195" class=""><title>NOT NULL</title>idle_expires_at</text>
+  <text x="1252" y="1195" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
   <text x="1422" y="1195" class="">TIMESTAMPTZ</text>
   <text x="1554" y="1195" class="key" text-anchor="middle"></text>
   <path class="rule" d="M1240 1203 H1590"/>
-  <text x="1252" y="1220" class=""><title>Nullable</title>revoked_at</text>
+  <text x="1252" y="1220" class=""><title>NOT NULL, 30 days after sign-in</title>expires_at</text>
   <text x="1422" y="1220" class="">TIMESTAMPTZ</text>
   <text x="1554" y="1220" class="key" text-anchor="middle"></text>
-  <path class="rule" d="M1240 1228 H1590"/>
-  <text x="1252" y="1245" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>created_at</text>
-  <text x="1422" y="1245" class="">TIMESTAMPTZ</text>
-  <text x="1554" y="1245" class="key" text-anchor="middle"></text>
-  <path class="rule" d="M1240 1253 H1590"/>
-  <text x="1252" y="1270" class=""><title>NOT NULL, after issuance</title>expires_at</text>
-  <text x="1422" y="1270" class="">TIMESTAMPTZ</text>
-  <text x="1554" y="1270" class="key" text-anchor="middle"></text>
   </g>
   <g id="bulk_jobs" role="group" aria-label="bulk_jobs">
   <rect x="2040" y="1035" width="350" height="293" rx="8" fill="white" stroke="#668DB0"/>

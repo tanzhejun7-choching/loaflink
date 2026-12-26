@@ -241,9 +241,6 @@ class AccountSessions(Base):
 
     session_id = Column(UUID(as_uuid=True), primary_key=True)
     user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
-    refresh_token_hash = Column(Text, nullable=False, unique=True)
-    # Inactivity deadline, tracked separately from the absolute session expiry.
-    idle_expires_at = Column(DateTime(timezone=True), nullable=False)
     revoked_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
     expires_at = Column(DateTime(timezone=True), nullable=False)

@@ -1,10 +1,8 @@
 import os
-import hashlib
-import secrets
 from dataclasses import dataclass
 from fastapi import APIRouter, Depends, Query, status, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
-from typing import Annotated, Optional
+from typing import Annotated
 
 from passlib.context import CryptContext
 from jose import jwt
@@ -40,9 +38,7 @@ token_dependency = Annotated[str | None, Depends(oauth2_bearer)]
 SECRET_KEY = os.environ["LOAFLINK_TOKEN_SECRET"]
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_LIFETIME = timedelta(hours=1)
-SESSION_IDLE_TIMEOUT = timedelta(minutes=30)
-SESSION_ABSOLUTE_LIFETIME = timedelta(days=30)
+SESSION_LIFETIME = timedelta(days=30)
 
 bcrypt_context = CryptContext(schemes=["bcrypt"], bcrypt__truncate_error=True)
 
@@ -133,12 +129,6 @@ def get_current_session(request: Request,
             or session.expires_at <= now):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                             detail="Invalid or expired session")
-    if session.idle_expires_at <= now:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "session_idle_timeout",
-                    "message": "Session ended after 30 minutes of inactivity"},
-        )
 
     query = select(Users).where(Users.user_id == user_id)
     existing_user = db.execute(query).scalar_one_or_none()
@@ -169,19 +159,15 @@ class UserToken(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
-    idle_expires_at: datetime | None = None
 
 
 def issue_account_token(db, user: Users) -> UserToken:
     now = datetime.now(timezone.utc)
     session_id = uuid4()
-    refresh_secret = secrets.token_urlsafe(48)
     account_session = AccountSessions(
         session_id=session_id,
         user_id=user.user_id,
-        refresh_token_hash=hashlib.sha256(refresh_secret.encode("utf-8")).hexdigest(),
-        idle_expires_at=now + SESSION_IDLE_TIMEOUT,
-        expires_at=now + SESSION_ABSOLUTE_LIFETIME,
+        expires_at=now + SESSION_LIFETIME,
     )
     db.add(account_session)
     db.commit()
@@ -190,13 +176,12 @@ def issue_account_token(db, user: Users) -> UserToken:
         username=user.username,
         user_id=user.user_id,
         session_id=session_id,
-        expires_delta=ACCESS_TOKEN_LIFETIME,
+        expires_delta=SESSION_LIFETIME,
     )
     return UserToken(
         access_token=access_token,
         token_type="bearer",
-        expires_in=int(ACCESS_TOKEN_LIFETIME.total_seconds()),
-        idle_expires_at=account_session.idle_expires_at,
+        expires_in=int(SESSION_LIFETIME.total_seconds()),
     )
 
 @router.post("/token", response_model=UserToken, status_code=status.HTTP_200_OK)
@@ -296,20 +281,6 @@ async def logout(auth: authenticated_session_dependency,
 
 
 # --------------------------------------
-# Record account activity
-# --------------------------------------
-
-class ActivityResponse(BaseModel):
-    idle_expires_at: datetime
-
-@router.post("/activity", response_model=ActivityResponse)
-async def record_activity(auth: authenticated_session_dependency,
-                          db: db_dependency) -> ActivityResponse:
-    auth.session.idle_expires_at = datetime.now(timezone.utc) + SESSION_IDLE_TIMEOUT
-    db.commit()
-    return ActivityResponse(idle_expires_at=auth.session.idle_expires_at)
-
-# --------------------------------------
 # Change password
 # --------------------------------------
 class ChangePasswordRequest(BaseModel):
@@ -345,7 +316,6 @@ async def change_password(request: ChangePasswordRequest,
     return {"message": "Password changed successfully"}
 
 
-
 # PENDING: Implement password reset functionality
 # # --------------------------------------
 # # Request a password reset
@@ -355,12 +325,12 @@ async def change_password(request: ChangePasswordRequest,
 #                                  email: str = Query(..., pattern=r"^[\w\.-]+@[\w\.-]+\.\w+$", description="Valid email address")) -> dict[str, str]:
 #     query = select(Users).where(Users.email == email)
 #     existing_user = db.execute(query).scalar_one_or_none()
-    
+#
 #     if not existing_user:
 #         raise HTTPException(status_code=404,
 #                             detail="User with this email not found")
-
-#     # Here you would generate a password reset token and send it via email.
+#
+#     # Here you would generate a reset token and send it via email.
 #     # For demonstration purposes, we'll just return a success message.
 #     return {"message": "Password reset request received. Please check your email for further instructions."}
 
@@ -369,21 +339,20 @@ async def change_password(request: ChangePasswordRequest,
 # # Reset my password
 # # --------------------------------------
 # class ResetPasswordRequest(BaseModel):
-#     reset_token: str = Field(..., description="Password reset token sent to the user's email")
+#     reset_token: str = Field(..., description="Reset token sent to the user's email")
 #     new_password: str = Field(..., min_length=8, max_length=72, description="New password must be between 8 and 72 characters")
-    
+#
 # @router.post("/reset-password", status_code=status.HTTP_200_OK)
 # async def reset_password(request: ResetPasswordRequest,
-#                          db: db_dependency) -> dict[str, str]: 
+#                          db: db_dependency) -> dict[str, str]:
 #     if not request.reset_token or not request.new_password:
 #         raise HTTPException(status_code=400,
 #                             detail="Reset token and new password are both required")
 #     if len(request.new_password.encode("utf-8")) > 72:
-#         raise HTTPException(status_code=422, 
+#         raise HTTPException(status_code=422,
 #                             detail="New password must not exceed 72 UTF-8 bytes")
 #     if len(request.new_password) < 8:
-#         raise HTTPException(status_code=422, 
+#         raise HTTPException(status_code=422,
 #                             detail="New password must be at least 8 characters long")
-        
-    
+#
 #     return {"message": "Password has been reset successfully."}

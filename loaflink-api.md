@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document defines the proposed FastAPI contract for the current LoafLink UI. It covers accounts, short links, QR codes, barcodes, Analytics, Bulk upload, and Integrations. The frontend currently runs in preview mode. Sections 3 and 4 document the current short link and QR routes alongside planned features. Section 5 describes the planned barcode routes.
+This document describes implemented routes and planned API work for the LoafLink UI. Account, user, short-link, QR-code, and barcode creation, detail, delete, and redirect routes are implemented. Analytics, Bulk Upload, Integrations, and QR/barcode image rendering remain planned.
 
 The [database schema](./loaflink-database-schema.md) describes the underlying tables.
 
@@ -29,7 +29,7 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 | ---------------------------- | ------------------------------------------------------------------------ |
 | `200 OK`                     | Read, update, reuse, or batch processing completed                       |
 | `201 Created`                | A new account or resource was created                                    |
-| `202 Accepted`               | A password-reset request was accepted for processing                     |
+| `202 Accepted`               | An asynchronous batch job was accepted for processing                    |
 | `204 No Content`             | Delete or disconnect completed                                           |
 | `302 Found`                  | Temporary public redirect or authorization callback                      |
 | `400 Bad Request`            | Malformed file or request that cannot be interpreted                     |
@@ -91,30 +91,11 @@ username=alex&password=example-password
 
 - `200 OK`
 
-**Current response**
-
 ```json
 {
   "access_token": "example_account_access_token",
-  "token_type": "bearer"
-}
-```
-
-**Planned response with session management**
-
-```json
-{
-  "access_token": "example_account_access_token",
-  "token_type": "Bearer",
-  "expires_in": 3600,
-  "idle_expires_at": "2026-11-29T15:00:00Z",
-  "user": {
-    "user_id": 42,
-    "username": "alex",
-    "email": "alex@example.com",
-    "is_verified": false,
-    "created_at": "2026-11-29T14:30:00Z"
-  }
+  "token_type": "bearer",
+  "expires_in": 2592000
 }
 ```
 
@@ -123,9 +104,9 @@ username=alex&password=example-password
 - `401` for incorrect credentials or an inactive account.
 - `422` for missing or invalid fields, with field-level details in `error.fields`.
 
-**Token Expiry and Session Timeout**
+**Session Lifetime**
 
-`expires_in` is the access token lifetime in seconds. In this example, `3600` means one hour from issuance. The account session also has a 30-minute inactivity deadline, shown in `idle_expires_at`. The user must sign in again when either deadline is reached. Token strings in examples are placeholders.
+`expires_in` is the access token and account-session lifetime in seconds. `2592000` is 30 days from sign-in. The user stays signed in until they log out or the 30-day lifetime ends. Token strings in examples are placeholders.
 
 #### 1.2. Sign in with Google
 
@@ -161,9 +142,8 @@ username=alex&password=example-password
 ```json
 {
   "access_token": "example_account_access_token",
-  "token_type": "Bearer",
-  "expires_in": 3600,
-  "idle_expires_at": "2026-11-29T15:00:00Z",
+  "token_type": "bearer",
+  "expires_in": 2592000,
   "user": {
     "user_id": 43,
     "username": "alex-google",
@@ -180,9 +160,9 @@ username=alex&password=example-password
 - `409` if the email or requested username conflicts with an existing account.
 - `422` for missing or invalid request fields, with field-level details in `error.fields`.
 
-**Token Expiry and Session Timeout**
+**Session Lifetime**
 
-`expires_in: 3600` gives the access token a one-hour lifetime. Google sign-in uses the same LoafLink account-session storage and 30-minute inactivity timer as password sign-in. `idle_expires_at` shows when the session will end if the user takes no action. The user must sign in again when the access token expires or the idle deadline is reached.
+`expires_in: 2592000` gives the access token and account session a 30-day lifetime. Google sign-in uses the same session rules as password sign-in: the user stays signed in until logout or expiry.
 
 **Google Identity Matching and Account Linking**
 
@@ -206,51 +186,19 @@ Match the verified Google identity using `auth_provider = google` and `auth_prov
 
 **Errors**
 
-- `401` for a missing or invalid token, or `401` with `detail.code = session_idle_timeout` when the session has reached its inactivity deadline.
+- `401` for a missing, invalid, revoked, or expired token.
 
-**Client behavior** — After sign-out, clear the stored account credentials and return to the sign-in screen. When the idle deadline is reached, clear the credentials in every tab using the session and show “You were signed out after 30 minutes of inactivity.”
+**Client behavior** — After sign-out, clear the stored account credentials and return to the sign-in screen. Clear expired credentials and ask the user to sign in again after 30 days.
 
-**Session revocation** — The server revokes the account session identified by the access token. Further requests using any token for that session are rejected. The client must still clear its locally stored credentials and navigate to sign-in after the `204` response. On an idle timeout response, every tab using the session should clear credentials, show the inactivity message, and navigate to sign-in.
+**Session revocation** — The server revokes the account session identified by the access token. Further requests using that session are rejected. The client must clear its locally stored credentials and navigate to sign-in after the `204` response.
 
-#### 1.4. Record account activity
-
-**Purpose** — Extend the current account session after a user action on any LoafLink page.
-
-**Endpoint** — `/auth/activity`
-
-**Method** — `POST`
-
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Request body** — None. The server timestamps the activity when it receives the request.
-
-**Response**
-
-- `200 OK` with the updated idle deadline.
-
-```json
-{
-  "idle_expires_at": "2026-11-29T15:20:00Z"
-}
-```
-
-**Errors**
-
-- `401` for a missing or invalid token, or `401` with `error.code = session_idle_timeout` once the session has reached its idle deadline. A timed-out session requires a new sign-in.
-
-**Inactivity rules**
-
-- **Reset the timer.** Signing in starts a 30-minute timer. Clicking, typing, or navigating on any LoafLink page resets it once the server confirms the activity. Background requests leave the timer unchanged. Recording activity extends the idle deadline only.
-- **Warn at 25 minutes.** Show a five-minute countdown. **Stay signed in** records activity and resets the timer after server confirmation. Dismissing the reminder leaves the countdown running.
-- **Sign out at 30 minutes.** Return to sign-in in every tab using the session. The server rejects the account access token, and the user must sign in again. App integrations have separate expiry rules.
-
-#### 1.5. Change my password
+#### 1.4. Change my password
 
 **Purpose** — Let a signed-in user replace their LoafLink password from Account settings.
 
-**Endpoint** — `/auth/password/change`
+**Endpoint** — `/auth/change-password`
 
-**Method** — `POST`
+**Method** — `PUT`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
@@ -258,7 +206,7 @@ Match the verified Google identity using `auth_provider = google` and `auth_prov
 
 ```json
 {
-  "current_password": "example-current-password",
+  "old_password": "example-current-password",
   "new_password": "example-new-password"
 }
 ```
@@ -267,101 +215,25 @@ Match the verified Google identity using `auth_provider = google` and `auth_prov
 
 | Field              | Rule                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `current_password` | Require a non-empty string and verify it against the account's current password.                                     |
-| `new_password`     | Require a string of at least 8 characters, matching the registration rule. Preserve any spaces exactly as submitted. |
+| `old_password` | Require a string of at least 8 characters and verify it against the account's current password. |
+| `new_password` | Require a string of at least 8 characters and no more than 72 UTF-8 bytes. Preserve spaces as submitted. |
 
 **Response**
 
-- `204 No Content`. Sign in again with the new password.
-
-**Errors**
-
-- `401` for an invalid session.
-- `422` if a required field is missing or invalid, the current password is incorrect, or the account uses Google only.
-- `429` for too many attempts.
-
-After a successful change, clear any outstanding password reset credential and invalidate the user's website sessions, including the current one.
-
-#### 1.6. Request a password reset
-
-**Purpose** — Let a signed-out user request a reset link from the sign-in screen.
-
-**Endpoint** — `/auth/password/reset/request`
-
-**Method** — `POST`
-
-**Authentication** — None.
-
-**Request body**
+- `200 OK`
 
 ```json
 {
-  "email": "alex@example.com"
-}
-```
-
-**Validation rules**
-
-| Field   | Rule                                                                                         |
-| ------- | -------------------------------------------------------------------------------------------- |
-| `email` | Require a valid email address with a local part and domain, following the registration rule. |
-
-**Response**
-
-- `202 Accepted` for any well-formed email address.
-
-```json
-{
-  "message": "If the account is eligible, you'll receive a password reset link."
+  "message": "Password changed successfully"
 }
 ```
 
 **Errors**
 
-- `422` for a missing email or an invalid email format.
-- `429` for too many attempts.
-
-Send the link only to the verified email on an eligible password account. Accounts without an email cannot use email-based password reset. Return the same message for unknown emails and Google-only accounts. Google-only users recover access through Google. An eligible account has one current reset link. Issuing a new link invalidates the previous one.
-
-#### 1.7. Reset my password
-
-**Purpose** — Set a new password after opening the reset link.
-
-**Endpoint** — `/auth/password/reset`
-
-**Method** — `POST`
-
-**Authentication** — The reset token from the emailed link.
-
-**Request body**
-
-```json
-{
-  "reset_token": "example_password_reset_token",
-  "new_password": "example-new-password"
-}
-```
-
-**Validation rules**
-
-| Field          | Rule                                                                                                             |
-| -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `reset_token`  | Require a non-empty string from the emailed reset link. Verify that the token is valid, unexpired, and unused.   |
-| `new_password` | Require a string of at least 8 characters, matching the registration rule. Preserve spaces exactly as submitted. |
-
-**Response**
-
-- `204 No Content`. Sign in with the new password.
-
-**Errors**
-
-- `422` for a missing or invalid field, or an expired or previously used reset token.
-- `429` for too many attempts.
-
-**Password Reset Notes**
-
-- Store the current token digest and expiry on the account in PostgreSQL. Lock the account row and recheck both values when redeeming the link.
-- Update the password, clear both reset fields, and revoke existing website sessions in the same transaction.
+- `400` if the new password matches the current password.
+- `401` for an invalid session or incorrect current password.
+- `404` if the account is missing.
+- `422` for missing or invalid fields, including a password over 72 UTF-8 bytes.
 
 ---
 
@@ -486,7 +358,7 @@ Send all eight fields in the table. Each field is required in the JSON object an
 
 - **Clearing fields.** Send `null` to clear a field.
 - **Account identifiers.** `user_id` is permanent. `username` and `email` are read-only after registration. Sending any of these fields or an unknown field returns `422`.
-- **Password changes.** Use the Authentication endpoints to change or reset a password.
+- **Password changes.** Use the Authentication endpoint to change a password.
 
 **Response**
 
@@ -612,7 +484,7 @@ The current route uses the submitted title. The following rules apply to a futur
 
 **Read a saved short link**
 
-Use the `shortlink_id` from the creation response with authenticated `GET /short-links/{shortlink_id}/read`. The response contains the saved settings and current click count. Reading a link does not record a click.
+Use the `shortlink_id` from the creation response with authenticated `GET /short-links/{shortlink_id}/detail`. For example, `GET /short-links/42/detail`. The response contains the saved settings and current click count. Reading a link does not record a click.
 
 #### 3.2. Redirect from a short link
 
@@ -679,7 +551,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 **Purpose** — Return the short links associated with the signed-in account.
 
-**Endpoint** — `/short-links`
+**Endpoint** — `/short-links/all/detail`
 
 **Method** — `GET`
 
@@ -689,14 +561,12 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 
 | Parameter | Default      | Validation                                               |
 | --------- | ------------ | -------------------------------------------------------- |
-| `page`    | `1`          | Positive integer.                                        |
-| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
-| `sort`    | `created_at` | `created_at` or `clicks`.                                |
-| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
+| `page`  | `1`  | Positive integer. |
+| `limit` | `20` | Integer from 1 to 100. |
 
 **Response**
 
-- `200 OK`. An empty page has an empty `items` array.
+- `200 OK`. Results are ordered newest first. An empty page has `items: []`.
 
 ```json
 {
@@ -706,9 +576,11 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
   "items": [
     {
       "shortlink_id": 42,
+      "created_by_user_id": 3,
       "original_url": "https://example.com/about",
       "short_link": "https://loaflinks.ca/about-us",
       "short_code": "about-us",
+      "domain": null,
       "title": "About Us",
       "path_style": "custom",
       "custom_path": "about-us",
@@ -725,11 +597,12 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 **Errors**
 
 - `401` if credentials are invalid or expired.
-- `422` for an invalid page, limit, sort field, or sort order.
+- `422` for a page below 1 or a limit outside 1–100.
 
 **List Notes**
 
-- Use the internal record ID as a tie-breaker for stable pagination.
+- The response includes `page`, `limit`, `total`, and `items`.
+- Use `shortlink_id` as a tie-breaker when records have the same creation time.
 
 ### 4. QR Code Endpoints
 
@@ -824,9 +697,45 @@ Send an authenticated `GET /qr-codes/{qrcode_id}/detail` with a positive integer
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Response** — `200 OK` with an array of QR code detail objects, ordered newest first. Each object has the same fields as the single-code detail response. Return `[]` when the user has no saved QR codes. Reading the list does not register scans.
+**Query parameters**
 
-**Errors** — `401` for invalid or expired credentials.
+| Parameter | Default | Validation |
+| --- | --- | --- |
+| `page` | `1` | Positive integer. |
+| `limit` | `20` | Integer from 1 to 100. |
+
+**Response** — `200 OK` with a paginated list ordered newest first. Reading the list does not register scans.
+
+```json
+{
+  "page": 1,
+  "limit": 20,
+  "total": 1,
+  "items": [
+    {
+      "qrcode_id": 57,
+      "user_id": 3,
+      "original_url": "https://example.com/about",
+      "qr_code_url": "/q/qr123",
+      "tracking_code": "qr123",
+      "title": "About Us",
+      "pattern": "dot",
+      "corners": "round",
+      "color": "#007c70",
+      "frame": "border",
+      "caption": "pill",
+      "scans": 2,
+      "is_active": true,
+      "expires_at": null,
+      "created_at": "2026-11-29T14:30:00Z"
+    }
+  ]
+}
+```
+
+Return `items: []` when the requested page has no results. `total` is the total number of QR codes saved by the signed-in user.
+
+**Errors** — `401` for invalid or expired credentials; `422` for a page below 1 or a limit outside 1–100.
 
 #### 4.2. Get a QR code image
 
@@ -912,67 +821,6 @@ To inspect the first response without following the redirect, substitute the act
 ```bash
 curl -i http://127.0.0.1:8000/q/qr123
 ```
-
----
-
-#### List QR code history
-
-**Purpose** — Return the QR codes associated with the signed-in account.
-
-**Endpoint** — `/qr-codes`
-
-**Method** — `GET`
-
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Query parameters and validation**
-
-| Parameter | Default      | Validation                                               |
-| --------- | ------------ | -------------------------------------------------------- |
-| `page`    | `1`          | Positive integer.                                        |
-| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
-| `sort`    | `created_at` | `created_at` or `scans`.                                 |
-| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
-
-**Response**
-
-- `200 OK`. An empty page has an empty `items` array.
-
-```json
-{
-  "page": 1,
-  "limit": 20,
-  "total": 1,
-  "items": [
-    {
-      "qrcode_id": 57,
-      "original_url": "https://example.com/about",
-      "qr_code_url": "/q/qr123",
-      "tracking_code": "qr123",
-      "title": "About Us",
-      "pattern": "dot",
-      "corners": "round",
-      "color": "#007c70",
-      "frame": "border",
-      "caption": "pill",
-      "scans": 0,
-      "is_active": true,
-      "expires_at": null,
-      "created_at": "2026-11-29T14:30:00Z"
-    }
-  ]
-}
-```
-
-**Errors**
-
-- `401` if credentials are invalid or expired.
-- `422` for an invalid page, limit, sort field, or sort order.
-
-**List Notes**
-
-- Use the internal record ID as a tie-breaker for stable pagination.
-- `qr_code_url` is the saved path `/q/{tracking_code}`. Its tracking code is unique among QR codes.
 
 #### Delete a QR code
 
@@ -1104,15 +952,52 @@ Omit optional fields to use their defaults or leave nullable fields unset. Rejec
 
 **Authentication** — LoafLink account access token.
 
-**Response** — `200 OK` with an array of barcode detail objects, ordered newest first. Each object has the same fields as the single-barcode detail response. Return `[]` when the user has no saved barcodes. Reading the list does not register scans.
+**Query parameters**
 
-**Errors** — `401` for invalid or expired credentials.
+| Parameter | Default | Validation |
+| --- | --- | --- |
+| `page` | `1` | Positive integer. |
+| `limit` | `20` | Integer from 1 to 100. |
+
+**Response** — `200 OK` with a paginated list ordered newest first. Reading the list does not register scans.
+
+```json
+{
+  "page": 1,
+  "limit": 20,
+  "total": 1,
+  "items": [
+    {
+      "barcode_id": 68,
+      "user_id": 3,
+      "original_url": "https://example.com/about",
+      "barcode_url": "/b/bar456",
+      "barcode_image": null,
+      "tracking_code": "bar456",
+      "title": "About Us",
+      "height": "standard",
+      "color": "#000000",
+      "frame": "none",
+      "caption": "Scan for menu",
+      "scans": 1,
+      "is_active": true,
+      "expires_at": null,
+      "created_at": "2026-11-29T14:30:00Z",
+      "updated_at": "2026-11-29T14:30:00Z"
+    }
+  ]
+}
+```
+
+Return `items: []` when the requested page has no results. `total` is the total number of barcodes saved by the signed-in user.
+
+**Errors** — `401` for invalid or expired credentials; `422` for a page below 1 or a limit outside 1–100.
 
 #### 5.2. Get a barcode image
 
 **Purpose** — Render the saved barcode with its current style for viewing or download.
 
-**Endpoint** — `/barcodes/{barcode_id}/image`
+**Endpoint** — `/barcode/{barcode_id}/image`
 
 **Method** — `GET`
 
@@ -1171,69 +1056,6 @@ This public redirect is implemented in `fastapi/loaflink_api/routers/barcode.py`
 
 - Match the request path `/b/bar456` against `barcodes.barcode_url`, excluding the host and query parameters. Redirect to the saved `original_url`, here `https://example.com/about`.
 - Record one `scan` event in `analytics` with the matching `barcode_id` for each successful redirect. Missing, inactive and expired records add no event.
-
----
-
-
-#### List barcode history
-
-**Purpose** — Return the barcodes associated with the signed-in account.
-
-**Endpoint** — `/barcodes`
-
-**Method** — `GET`
-
-**Authentication** — LoafLink account access token in the Authorization header.
-
-**Query parameters and validation**
-
-| Parameter | Default      | Validation                                               |
-| --------- | ------------ | -------------------------------------------------------- |
-| `page`    | `1`          | Positive integer.                                        |
-| `limit`   | `20`         | Positive integer indicating the number of rows per page. |
-| `sort`    | `created_at` | `created_at` or `scans`.                                 |
-| `order`   | `desc`       | `asc` (ascending) or `desc` (descending).                |
-
-**Response**
-
-- `200 OK`. An empty page has an empty `items` array.
-
-```json
-{
-  "page": 1,
-  "limit": 20,
-  "total": 1,
-  "items": [
-    {
-      "barcode_id": 68,
-      "user_id": 3,
-      "original_url": "https://example.com/about",
-      "barcode_url": "/b/bar456",
-      "barcode_image": null,
-      "tracking_code": "bar456",
-      "title": "About Us",
-      "height": "standard",
-      "color": "#000000",
-      "frame": "none",
-      "caption": "Scan for menu",
-      "scans": 0,
-      "is_active": true,
-      "expires_at": null,
-      "created_at": "2026-11-29T14:30:00Z"
-    }
-  ]
-}
-```
-
-**Errors**
-
-- `401` if credentials are invalid or expired.
-- `422` for an invalid page, limit, sort field, or sort order.
-
-**List Notes**
-
-- Use the internal record ID as a tie-breaker for stable pagination.
-- `barcode_url` is the saved path `/b/{tracking_code}`. Its tracking code is unique among barcodes. The UI labels `title` as **Barcode name**.
 
 #### Delete a barcode
 
@@ -2011,7 +1833,7 @@ Record the revocation time. A later request for the same owned, already revoked 
 ## Redis and PostgreSQL
 
 - Redirect routing data and Analytics results can use Redis. On a cache miss or cache outage, read from PostgreSQL. Redirects still enforce current resource status and record activity in PostgreSQL. Analytics cache entries are scoped to the account and report parameters.
-- Website sessions, password reset state, app grants and tokens, and batch progress use PostgreSQL. Short-lived OAuth authorization codes use Redis, with the exchange rules in section 9.
+- Website sessions, app grants and tokens, and batch progress use PostgreSQL. Short-lived OAuth authorization codes use Redis, with the exchange rules in section 9.
 
 ## Environment Variables
 
@@ -2023,7 +1845,6 @@ Record the revocation time. A later request for the same owned, already revoked 
 | `APP_REFRESH_TOKEN_TTL`        | Lifetime of an integration refresh token                                   |
 | `GOOGLE_CLIENT_ID`             | Google ID token audience                                                   |
 | `SESSION_SIGNING_SECRET`       | Key used to sign LoafLink session tokens                                   |
-| `ACCOUNT_IDLE_TIMEOUT_SECONDS` | Website inactivity limit, set to `1800`                                    |
 
 ## Title Handling
 

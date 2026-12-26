@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException, Path, Request, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select
@@ -104,6 +104,13 @@ class QRcodeDeleteResponse(BaseModel):
     message: str
 
 
+class QRcodeListResponse(BaseModel):
+    page: int
+    limit: int
+    total: int
+    items: list[QRcodeResponse]
+
+
 # --------------------------------------
 # Create a QR code
 # --------------------------------------
@@ -198,13 +205,15 @@ def create_qrcode(
 # --------------------------------------
 @router.get(
     "/all/detail",
-    response_model=list[QRcodeResponse],
+    response_model=QRcodeListResponse,
     status_code=status.HTTP_200_OK,
 )
 def get_all_qrcodes(
     user: user_dependency,
     db: db_dependency,
-) -> list[QRcodeResponse]:
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> QRcodeListResponse:
     # Aggregate scan counts once instead of querying analytics separately for every QR code.
     scan_counts = (
         select(
@@ -215,11 +224,16 @@ def get_all_qrcodes(
         .group_by(Analytics.qrcode_id)
         .subquery()
     )
+    total = db.scalar(
+        select(func.count(QRcodes.qrcode_id)).where(QRcodes.user_id == user.user_id)
+    ) or 0
     rows = db.execute(
         select(QRcodes, func.coalesce(scan_counts.c.scans, 0))
         .outerjoin(scan_counts, scan_counts.c.qrcode_id == QRcodes.qrcode_id)
         .where(QRcodes.user_id == user.user_id)
         .order_by(QRcodes.created_at.desc(), QRcodes.qrcode_id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
     ).all()
 
     # A list endpoint returns an empty list when the user has not saved any QR codes.
@@ -229,7 +243,12 @@ def get_all_qrcodes(
         response_data["scans"] = scans
         response_items.append(QRcodeResponse(**response_data))
 
-    return response_items
+    return QRcodeListResponse(
+        page=page,
+        limit=limit,
+        total=total,
+        items=response_items,
+    )
 
 
 # --------------------------------------

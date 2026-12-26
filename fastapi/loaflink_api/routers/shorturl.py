@@ -4,7 +4,7 @@ import string
 from enum import Enum
 from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, HTTPException, Path, Request, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
@@ -244,11 +244,24 @@ class ShortlinkDetail(ShortlinkResponse):
     expires_at: datetime.datetime | None
 
 
-@router.get("/all/detail", status_code=status.HTTP_200_OK, response_model=list[ShortlinkDetail],)
+class ShortlinkListResponse(BaseModel):
+    page: int
+    limit: int
+    total: int
+    items: list[ShortlinkDetail]
+
+
+@router.get(
+    "/all/detail",
+    status_code=status.HTTP_200_OK,
+    response_model=ShortlinkListResponse,
+)
 def get_all_shortlinks(
     user: user_dependency,
     db: db_dependency,
-):
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> ShortlinkListResponse:
 
     click_counts = (
         select(
@@ -259,17 +272,21 @@ def get_all_shortlinks(
         .group_by(Analytics.shortlink_id)
         .subquery()
     )
+    total = db.scalar(
+        select(func.count(ShortUrls.shortlink_id))
+        .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
+        .where(ShortUrlUsers.user_id == user.user_id)
+    ) or 0
+
     rows = db.execute(
         select(ShortUrls, func.coalesce(click_counts.c.clicks, 0))
         .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
         .outerjoin(click_counts, click_counts.c.shortlink_id == ShortUrls.shortlink_id)
         .where(ShortUrlUsers.user_id == user.user_id)
         .order_by(ShortUrls.created_at.desc(), ShortUrls.shortlink_id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
     ).all()
-
-    # A list endpoint returns an empty list when this user has no saved links.
-    if not rows:
-        return []
 
     # Fetch fallback codes in one query for legacy links missing short_urls.short_code.
     shortlink_ids = [link.shortlink_id for link, _ in rows]
@@ -310,7 +327,12 @@ def get_all_shortlinks(
         )
         response_items.append(ShortlinkDetail(**response_data))
 
-    return response_items
+    return ShortlinkListResponse(
+        page=page,
+        limit=limit,
+        total=total,
+        items=response_items,
+    )
 
 # --------------------------------------
 # Get a short URL

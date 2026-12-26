@@ -350,11 +350,11 @@
   <text x="465" y="978" text-anchor="middle" class="edge-label">users.user_id =</text>
   <text x="465" y="997" text-anchor="middle" class="edge-label">account_sessions.user_id</text>
   <text x="477" y="1038" class="cardinality">0..*</text>
-  <rect x="325" y="1050" width="280" height="158" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="325" y="1050" width="280" height="184" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M333 1050 H597 Q605 1050 605 1058 V1078 H325 V1058 Q325 1050 333 1050Z" fill="#2F6496"/>
   <text x="465.0" y="1070" text-anchor="middle" class="title">account_sessions</text>
-  <path class="rule" d="M461 1078 V1208"/>
-  <path class="rule" d="M559 1078 V1208"/>
+  <path class="rule" d="M461 1078 V1234"/>
+  <path class="rule" d="M559 1078 V1234"/>
   <text x="337" y="1096" class="heading">Column name</text>
   <text x="471" y="1096" class="heading">Data type</text>
   <text x="567" y="1096" class="heading">Key</text>
@@ -367,13 +367,17 @@
   <text x="471" y="1148" class="">INTEGER</text>
   <text x="567" y="1148" class="key">FK</text>
   <path class="rule" d="M325 1156 H605"/>
-  <text x="337" y="1174" class="" style="font-size:13px">idle_expires_at</text>
+  <text x="337" y="1174" class="">revoked_at</text>
   <text x="471" y="1174" class="" style="font-size:13px">TIMESTAMPTZ</text>
   <text x="567" y="1174" class="key"></text>
   <path class="rule" d="M325 1182 H605"/>
-  <text x="337" y="1200" class="muted">...</text>
-  <text x="471" y="1200" class="muted">...</text>
-  <text x="567" y="1200" class="muted">...</text>
+  <text x="337" y="1200" class="">created_at</text>
+  <text x="471" y="1200" class="" style="font-size:13px">TIMESTAMPTZ</text>
+  <text x="567" y="1200" class="key"></text>
+  <path class="rule" d="M325 1208 H605"/>
+  <text x="337" y="1226" class="">expires_at</text>
+  <text x="471" y="1226" class="" style="font-size:13px">TIMESTAMPTZ</text>
+  <text x="567" y="1226" class="key"></text>
   <text x="700" y="1094" class="heading">Storage notes</text>
   <text x="700" y="1125">Password reset fields are stored in users.</text>
   <text x="700" y="1156">One-time OAuth authorization codes are stored in Redis.</text>

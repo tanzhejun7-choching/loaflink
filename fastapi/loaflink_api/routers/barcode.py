@@ -3,7 +3,7 @@ from enum import Enum
 from urllib.parse import urlsplit
 from sqlalchemy import func, or_, select
 
-from fastapi import APIRouter, HTTPException, Path, Request, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -89,6 +89,13 @@ class BarcodeResponse(BarcodeRequest):
 
 class BarcodeDeleteResponse(BaseModel):
     message: str
+
+
+class BarcodeListResponse(BaseModel):
+    page: int
+    limit: int
+    total: int
+    items: list[BarcodeResponse]
 
 
 # --------------------------------------
@@ -184,13 +191,15 @@ def create_barcode(
 # --------------------------------------
 @router.get(
     "/all/detail",
-    response_model=list[BarcodeResponse],
+    response_model=BarcodeListResponse,
     status_code=status.HTTP_200_OK,
 )
 def get_all_barcodes(
     user: user_dependency,
     db: db_dependency,
-) -> list[BarcodeResponse]:
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> BarcodeListResponse:
     # Aggregate scan counts once instead of querying analytics separately for every barcode.
     scan_counts = (
         select(
@@ -201,11 +210,16 @@ def get_all_barcodes(
         .group_by(Analytics.barcode_id)
         .subquery()
     )
+    total = db.scalar(
+        select(func.count(Barcodes.barcode_id)).where(Barcodes.user_id == user.user_id)
+    ) or 0
     rows = db.execute(
         select(Barcodes, func.coalesce(scan_counts.c.scans, 0))
         .outerjoin(scan_counts, scan_counts.c.barcode_id == Barcodes.barcode_id)
         .where(Barcodes.user_id == user.user_id)
         .order_by(Barcodes.created_at.desc(), Barcodes.barcode_id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
     ).all()
 
     # A list endpoint returns an empty list when the user has not saved any barcodes.
@@ -215,7 +229,12 @@ def get_all_barcodes(
         response_data["scans"] = scans
         response_items.append(BarcodeResponse(**response_data))
 
-    return response_items
+    return BarcodeListResponse(
+        page=page,
+        limit=limit,
+        total=total,
+        items=response_items,
+    )
 
 
 # --------------------------------------
