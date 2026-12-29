@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from ..models import Users
@@ -18,34 +18,41 @@ router = APIRouter(
 # Register a new user
 # --------------------------------------
 class UserRegister(BaseModel):
-    username: str = Field(..., min_length=3, max_length=50, description="Username must be between 3 and 50 characters")
-    password: str = Field(..., min_length=8, max_length=72, description="Password must be between 8 and 72 characters")
-    email: Optional[str] = Field(None, pattern=r"^[\w\.-]+@[\w\.-]+\.\w+$", description="Valid email address")
-    first_name: Optional[str] = Field(None, max_length=50)
-    last_name: Optional[str] = Field(None, max_length=50)
-    birthday: Optional[datetime] = Field(None, description="User's birthday in YYYY-MM-DD format")
-    nationality: Optional[str] = Field(None, max_length=80)
-    bio: Optional[str] = Field(None, max_length=200)
+    username: str = Field(..., min_length=3, max_length=50, description="Username must be 3 to 50 characters without spaces or other whitespace", examples=["user1"])
+    password: str = Field(..., min_length=8, max_length=72, description="Password must be 8 to 72 characters without spaces or other whitespace", examples=["user1111"])
+    email: Optional[str] = Field(None, pattern=r"^[\w\.-]+@[\w\.-]+\.\w+$", description="Valid email address", examples=["user@example.com"])
+    first_name: Optional[str] = Field(None, max_length=50, examples= ["Tom"])
+    last_name: Optional[str] = Field(None, max_length=50, examples= ["Smith"])
+    birthday: Optional[date] = Field(None, description="User's birthday in YYYY-MM-DD format", examples=["2000-10-11"])
+    nationality: Optional[str] = Field(None, max_length=80, examples=["Canada"])
+    bio: Optional[str] = Field(None, max_length=200, examples= ["Hey, I'm Tom."])
     phone_number: Optional[str] = Field(None, max_length=15, examples=["+14165550000"], pattern=r"^\+?[0-9\s\-()]*$")
-    website: Optional[str] = Field(None, max_length=200)
-    location: Optional[str] = Field(None, max_length=100)
+    website: Optional[str] = Field(None, max_length=200, examples=["https://www.tomsmith.com"])
+    location: Optional[str] = Field(None, max_length=100, examples=["Toronto"])
+
+    @field_validator("username", "password", mode="before")
+    @classmethod
+    def reject_whitespace(cls, value):
+        if isinstance(value, str) and any(char.isspace() for char in value):
+            raise ValueError("Spaces and other whitespace are not allowed")
+        return value
 
 
 class UserProfileEditableFields(BaseModel):
-    first_name: str | None = Field(..., max_length=50)
-    last_name: str | None = Field(..., max_length=50)
-    birthday: date | None
-    nationality: str | None = Field(..., max_length=80)
-    bio: str | None = Field(..., max_length=500)
-    phone_number: str | None = Field(..., max_length=15)
-    website: str | None = Field(..., max_length=255)
-    location: str | None = Field(..., max_length=120)
+    first_name: Optional[str] = Field(None, max_length=50, examples=["Tom"])
+    last_name: Optional[str] = Field(None, max_length=50, examples=["Smith"])
+    birthday: Optional[date] = Field(None, description="User's birthday in YYYY-MM-DD format", examples=["2000-10-11"])
+    nationality: Optional[str] = Field(None, max_length=80, examples=["Canada"])
+    bio: Optional[str] = Field(None, max_length=200, examples=["Hey, I'm Tom."])
+    phone_number: Optional[str] = Field(None, max_length=15, examples=["+14165550000"], pattern=r"^\+?[0-9\s\-()]*$")
+    website: Optional[str] = Field(None, max_length=200, examples=["https://www.tomsmith.com"])
+    location: Optional[str] = Field(None, max_length=100, examples=["Toronto"])
 
 
 class UserProfileFull(UserProfileEditableFields):
-    user_id: int
-    username: str = Field(description="Read-only account name shown on the profile.")
-    email: Optional[str] = None
+    user_id: int = Field(description="User ID assigned by the database.", examples=[1])
+    username: str = Field(description="Read-only account name shown on the profile.", examples=["user1"])
+    email: Optional[str] = Field(None, description="Email address associated with the account.", examples=["user@example.com"])
 
 
 class UserProfileUpdate(UserProfileEditableFields):
@@ -53,6 +60,9 @@ class UserProfileUpdate(UserProfileEditableFields):
     model_config = ConfigDict(extra="forbid")
 
 
+# --------------------------------------
+# Register a new user
+# --------------------------------------
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register_user(user: UserRegister,
                         db: db_dependency) -> dict[str, str]:
@@ -63,7 +73,7 @@ async def register_user(user: UserRegister,
         raise HTTPException(status_code=400,
                             detail="Username must be between 3 and 50 characters")
     if len(user.password.encode("utf-8")) > 72:
-        raise HTTPException(status_code=422, detail="Password must not exceed 72 UTF-8 bytes")
+        raise HTTPException(status_code=422, detail="Password is too long. Please shorten it; non-English characters and emoji may count as more than one character.")
 
     query = select(Users).where(Users.username == user.username)
     existing_user = db.execute(query).scalar_one_or_none()
@@ -72,7 +82,7 @@ async def register_user(user: UserRegister,
         raise HTTPException(status_code=409,
                             detail="Username already registered")
 
-    if user.email is not None:
+    if user.email:
         query = select(Users).where(Users.email == user.email)
         existing_email = db.execute(query).scalar_one_or_none()
         if existing_email:

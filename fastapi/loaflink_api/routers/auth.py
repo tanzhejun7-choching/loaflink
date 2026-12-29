@@ -9,7 +9,7 @@ from jose import jwt
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from google.auth.exceptions import GoogleAuthError
@@ -31,9 +31,6 @@ router = APIRouter(
 oauth2_bearer = OAuth2PasswordBearer(tokenUrl="auth/token", auto_error=False)
 token_dependency = Annotated[str | None, Depends(oauth2_bearer)]
 
-# ========================================================================
-# User Dependency
-# ========================================================================
 # ---------- JWT and Password Settings ----------
 SECRET_KEY = os.environ["LOAFLINK_TOKEN_SECRET"]
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
@@ -45,8 +42,8 @@ bcrypt_context = CryptContext(schemes=["bcrypt"], bcrypt__truncate_error=True)
 # ---------- Authentication Data Types ----------
 # Token is the response body returned by POST /auth/token.
 class Token(BaseModel):
-    access_token: str
-    token_type: str
+    access_token: str = Field(examples=["your-access-token"])
+    token_type: str = Field(examples=["bearer"])
 
 def authenticate_user(db: db_dependency,
                       username: str,
@@ -78,6 +75,50 @@ def create_access_token(username: str,
         encode.update({"exp": expire})
     return jwt.encode(encode, SECRET_KEY, algorithm=ALGORITHM)
 
+# --------------------------------------
+# Login and Token Management
+# --------------------------------------
+class UserToken(BaseModel):
+    access_token: str = Field(examples=["your-access-token"])
+    token_type: str = Field("bearer", examples=["bearer"])
+    expires_in: int = Field(examples=[2592000])
+
+
+def issue_account_token(db, user: Users) -> UserToken:
+    now = datetime.now(timezone.utc)
+    session_id = uuid4()
+    account_session = AccountSessions(
+        session_id=session_id,
+        user_id=user.user_id,
+        expires_at=now + SESSION_LIFETIME,
+    )
+    db.add(account_session)
+    db.commit()
+
+    access_token = create_access_token(
+        username=user.username,
+        user_id=user.user_id,
+        session_id=session_id,
+        expires_delta=SESSION_LIFETIME,
+    )
+    return UserToken(
+        access_token=access_token,
+        token_type="bearer",
+        expires_in=int(SESSION_LIFETIME.total_seconds()),
+    )
+
+@router.post("/token", response_model=UserToken, status_code=status.HTTP_200_OK)
+async def login_for_access_token(db: db_dependency,
+                                 form_data: OAuth2PasswordRequestForm = Depends()) -> UserToken:
+    user = authenticate_user(db, form_data.username, form_data.password)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+        )
+
+    return issue_account_token(db, user)
+
 # ---------- Current Session Dependency ----------
 @dataclass
 class AuthenticatedSession:
@@ -93,7 +134,7 @@ def get_current_session(request: Request,
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing access token",
+            detail="Missing access token, please login first.",
         )
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -132,7 +173,7 @@ def get_current_session(request: Request,
 
     query = select(Users).where(Users.user_id == user_id)
     existing_user = db.execute(query).scalar_one_or_none()
-    
+
     if existing_user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -152,64 +193,21 @@ def get_current_user(auth: authenticated_session_dependency) -> Users:
 user_dependency = Annotated[Users, Depends(get_current_user)]
 
 
-# --------------------------------------
-# Login and Token Management
-# --------------------------------------
-class UserToken(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    expires_in: int
-
-
-def issue_account_token(db, user: Users) -> UserToken:
-    now = datetime.now(timezone.utc)
-    session_id = uuid4()
-    account_session = AccountSessions(
-        session_id=session_id,
-        user_id=user.user_id,
-        expires_at=now + SESSION_LIFETIME,
-    )
-    db.add(account_session)
-    db.commit()
-
-    access_token = create_access_token(
-        username=user.username,
-        user_id=user.user_id,
-        session_id=session_id,
-        expires_delta=SESSION_LIFETIME,
-    )
-    return UserToken(
-        access_token=access_token,
-        token_type="bearer",
-        expires_in=int(SESSION_LIFETIME.total_seconds()),
-    )
-
-@router.post("/token", response_model=UserToken, status_code=status.HTTP_200_OK)
-async def login_for_access_token(db: db_dependency,
-                                 form_data: OAuth2PasswordRequestForm = Depends()) -> UserToken:
-    user = authenticate_user(db, form_data.username, form_data.password)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-        )
-
-    return issue_account_token(db, user)
 
 # --------------------------------------
 # sign in with Google
 # --------------------------------------
 class GoogleSignInRequest(BaseModel):
-    id_token: str = Field(..., min_length=1)
-    username: str | None = Field(None, min_length=3, max_length=50)
+    id_token: str = Field(..., min_length=1, examples=["your-google-id-token"])
+    username: str | None = Field(None, min_length=3, max_length=50, examples=["user1"])
 
 
 class GoogleUserResponse(BaseModel):
-    user_id: int
-    username: str
-    email: str | None
-    is_verified: bool
-    created_at: datetime
+    user_id: int = Field(examples=[1])
+    username: str = Field(examples=["user1"])
+    email: str | None = Field(examples=["user@gmail.com"])
+    is_verified: bool = Field(examples=[True])
+    created_at: datetime = Field(examples=["2026-01-01T12:00:00Z"])
 
 
 class GoogleSignInResponse(UserToken):
@@ -243,8 +241,8 @@ async def sign_in_with_google(body: GoogleSignInRequest,
     if user is None:
         if db.execute(select(Users.user_id).where(Users.email == email)).scalar_one_or_none():
             raise HTTPException(409, "Email belongs to an existing account; link Google while signed in")
-        if not body.username or body.username != body.username.strip():
-            raise HTTPException(422, "A valid username is required for first-time Google sign-in")
+        if not body.username or any(char.isspace() for char in body.username):
+            raise HTTPException(422, "A username without spaces or other whitespace is required for first-time Google sign-in")
         if db.execute(select(Users.user_id).where(Users.username == body.username)).scalar_one_or_none():
             raise HTTPException(409, "Username already registered")
 
@@ -284,8 +282,15 @@ async def logout(auth: authenticated_session_dependency,
 # Change password
 # --------------------------------------
 class ChangePasswordRequest(BaseModel):
-    old_password: str = Field(..., min_length=8, max_length=72)
-    new_password: str = Field(..., min_length=8, max_length=72)
+    old_password: str = Field(..., min_length=8, max_length=72, examples=["OldPass123!"])
+    new_password: str = Field(..., min_length=8, max_length=72, description="New password must not contain spaces or other whitespace", examples=["NewPass456!"])
+
+    @field_validator("new_password", mode="before")
+    @classmethod
+    def reject_whitespace(cls, value):
+        if isinstance(value, str) and any(char.isspace() for char in value):
+            raise ValueError("Spaces and other whitespace are not allowed")
+        return value
 
 @router.put("/change-password", status_code=status.HTTP_200_OK)
 async def change_password(request: ChangePasswordRequest,
@@ -304,7 +309,7 @@ async def change_password(request: ChangePasswordRequest,
 
     if len(request.new_password.encode("utf-8")) > 72:
         raise HTTPException(status_code=422,
-                            detail="New password must not exceed 72 UTF-8 bytes")
+                            detail="New password is too long. Please shorten it; non-English characters and emoji may count as more than one character.")
 
     if request.old_password == request.new_password:
         raise HTTPException(status_code=400,

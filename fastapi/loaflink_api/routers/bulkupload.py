@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPException, Path, Query, Response, UploadFile, status
 from openpyxl import load_workbook
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .auth import db_dependency, user_dependency
@@ -38,7 +38,7 @@ from .shorturl import (
     DEFAULT_SHORT_LINK_ORIGIN,
 )
 from ..database import SessionLocal
-from ..models import Barcodes, BulkJobs, BulkUploadRows, QRcodes, ShortUrls, Users
+from ..models import BulkJobs, BulkUploadRows, Users
 
 
 router = APIRouter(prefix="/bulk", tags=["Bulk upload"])
@@ -49,6 +49,13 @@ class OutputType(str, Enum):
     short_links = "short-links"
     qr_codes = "qr-codes"
     barcodes = "barcodes"
+
+
+RESOURCE_MODELS = {
+    OutputType.short_links: ShortlinkCreate,
+    OutputType.qr_codes: QRcodeRequest,
+    OutputType.barcodes: BarcodeRequest,
+}
 
 
 class UploadedRow(BaseModel):
@@ -293,11 +300,7 @@ def create_bulk_job(
     request: BulkJobCreate,
     idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=255),
 ):
-    model = {
-        OutputType.short_links: ShortlinkCreate,
-        OutputType.qr_codes: QRcodeRequest,
-        OutputType.barcodes: BarcodeRequest,
-    }[request.output_type]
+    model = RESOURCE_MODELS[request.output_type]
 
     for row in request.rows:
         try:
@@ -342,52 +345,8 @@ def create_bulk_job(
     return BulkJobCreated(job_id=job.job_id)
 
 
-def resource_exists(db, user: Users, output_type: str, request: BaseModel) -> bool:
-    if output_type == OutputType.short_links.value:
-        query = select(ShortUrls.shortlink_id).where(
-            ShortUrls.original_url == request.original_url,
-            ShortUrls.is_active.is_(True),
-        )
-        if request.path_style == PathStyle.automatic:
-            query = query.where(ShortUrls.path_style == PathStyle.automatic.value)
-        else:
-            query = query.where(
-                ShortUrls.path_style == request.path_style.value,
-                ShortUrls.domain == request.domain,
-                ShortUrls.custom_path == request.custom_path,
-                ShortUrls.title == request.title,
-                ShortUrls.copy_format == request.copy_format.value,
-            )
-    elif output_type == OutputType.qr_codes.value:
-        query = select(QRcodes.qrcode_id).where(
-            QRcodes.user_id == user.user_id,
-            QRcodes.original_url == request.original_url,
-            QRcodes.title == (request.title.strip() if request.title else None),
-            QRcodes.pattern == request.pattern.value,
-            QRcodes.corners == request.corners.value,
-            QRcodes.color == request.color.value,
-            QRcodes.frame == request.frame.value,
-            QRcodes.caption == request.caption.value,
-            QRcodes.is_active.is_(True),
-            or_(QRcodes.expires_at.is_(None), QRcodes.expires_at > func.now()),
-        )
-    else:
-        query = select(Barcodes.barcode_id).where(
-            Barcodes.user_id == user.user_id,
-            Barcodes.original_url == request.original_url,
-            Barcodes.title == (request.title.strip() if request.title else None),
-            Barcodes.height == request.height.value,
-            Barcodes.color == request.color.value,
-            Barcodes.frame == request.frame.value,
-            Barcodes.caption == request.caption,
-            Barcodes.is_active.is_(True),
-            or_(Barcodes.expires_at.is_(None), Barcodes.expires_at > func.now()),
-        )
-    return db.execute(query.limit(1)).scalar_one_or_none() is not None
-
-
 def process_bulk_job(job_id: UUID) -> None:
-    """Create or reuse each requested resource and save the row outcome."""
+    """Process each row using the same creation rules as the single-item API."""
     with SessionLocal() as db:
         job = db.execute(
             select(BulkJobs).where(BulkJobs.job_id == job_id).with_for_update()
@@ -401,11 +360,6 @@ def process_bulk_job(job_id: UUID) -> None:
         job.status = "processing"
         db.commit()
 
-        models = {
-            OutputType.short_links.value: ShortlinkCreate,
-            OutputType.qr_codes.value: QRcodeRequest,
-            OutputType.barcodes.value: BarcodeRequest,
-        }
         rows = db.execute(
             select(BulkUploadRows)
             .where(BulkUploadRows.job_id == job_id)
@@ -416,27 +370,31 @@ def process_bulk_job(job_id: UUID) -> None:
             row.status = "processing"
             db.commit()
             try:
-                request = models[job.output_type].model_validate(
+                request = RESOURCE_MODELS[OutputType(job.output_type)].model_validate(
                     {**job.batch_defaults, **row.row_input}
                 )
-                reused = resource_exists(db, user, job.output_type, request)
 
+                # The creation function tells us whether it created or reused the item.
                 if job.output_type == OutputType.short_links.value:
-                    result = asyncio.run(
-                        create_short_url_with_source(user, db, request, "batch")
+                    result, created = asyncio.run(
+                        create_short_url_with_source(user, db, request, "batch", return_created=True)
                     )
                     item_id, output_url = result.shortlink_id, result.short_link
                 elif job.output_type == OutputType.qr_codes.value:
-                    result = create_qrcode_with_source(request, user, db, "batch")
+                    result, created = create_qrcode_with_source(
+                        request, user, db, "batch", return_created=True
+                    )
                     item_id = result.qrcode_id
                     output_url = f"{DEFAULT_SHORT_LINK_ORIGIN}{result.qr_code_url}"
                 else:
-                    result = create_barcode_with_source(request, user, db, "batch")
+                    result, created = create_barcode_with_source(
+                        request, user, db, "batch", return_created=True
+                    )
                     item_id = result.barcode_id
                     output_url = f"{DEFAULT_SHORT_LINK_ORIGIN}{result.barcode_url}"
 
                 row = db.get(BulkUploadRows, (job_id, row.row_number))
-                row.status = "reused" if reused else "created"
+                row.status = "created" if created else "reused"
                 row.output_item_id = item_id
                 row.output_url = output_url
                 row.error = None

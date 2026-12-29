@@ -41,14 +41,18 @@ class CopyFormat(str, Enum):
 class ShortlinkCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    original_url: str
+    original_url: str = Field(examples=["https://example.com/about"])
     title: Optional[str] = Field(
         default=None,
         max_length=64,
-        examples=[None],
+        examples=["About Us"],
         description="Optional title. Leave null when no title is needed.",
     )
-    path_style: PathStyle = PathStyle.automatic
+    path_style: PathStyle = Field(
+        default=PathStyle.automatic,
+        examples=["automatic", "title", "destination", "custom"],
+        description="Choose one path style. Custom requires custom_path.",
+    )
     # Usually omitted; required only when path_style is "custom".
     custom_path: str | None = Field(
         default=None,
@@ -56,7 +60,11 @@ class ShortlinkCreate(BaseModel):
         examples=[None, "my-website"],
         description="Leave null for automatic/title/destination styles; required for custom.",
     )
-    copy_format: CopyFormat = CopyFormat.link
+    copy_format: CopyFormat = Field(
+        default=CopyFormat.link,
+        examples=["link", "title-link"],
+        description="Choose one copy format.",
+    )
     # Optional custom host; null uses LoafLink's canonical public host.
     domain: str | None = Field(
         default=None,
@@ -109,12 +117,15 @@ def normalize_short_code(short_code: str) -> str:
 class ShortlinkResponse(ShortlinkCreate):
     model_config = ConfigDict(from_attributes=True)
 
-    shortlink_id: int
-    short_link: str
-    short_code: str
-    created_at: datetime.datetime
-    created_by_user_id: int | None
-    upload_type: Literal["single", "batch"]
+    shortlink_id: int = Field(examples=[42])
+    short_link: str = Field(examples=["https://loaflinks.ca/ab12cd3"])
+    short_code: str = Field(examples=["ab12cd3"])
+    created_at: datetime.datetime = Field(examples=["2026-01-01T12:00:00Z"])
+    created_by_user_id: int | None = Field(examples=[1])
+    upload_type: Literal["single", "batch"] = Field(
+        examples=["single", "batch"],
+        description="How this resource was first created. Reused resources keep their original value.",
+    )
 
 
 # --------------------------------------
@@ -132,6 +143,7 @@ async def create_short_url_with_source(
     db: db_dependency,
     request: ShortlinkCreate,
     upload_type: str,
+    return_created: bool = False,
 ):
 
     # Automatic links reuse by destination; customized links reuse by full configuration.
@@ -150,6 +162,7 @@ async def create_short_url_with_source(
             ShortUrls.copy_format == request.copy_format,
         )
     link = db.execute(existing_query).scalar_one_or_none()
+    created = link is None
 
     try:
         if link is None:
@@ -242,23 +255,24 @@ async def create_short_url_with_source(
         if hasattr(link, field_name)
     }
     response_data.update(short_code=normalize_short_code(link.short_code or short_code))
-    return ShortlinkResponse.model_validate(response_data)
+    result = ShortlinkResponse.model_validate(response_data)
+    return (result, created) if return_created else result
 
 # ----------------------------------------------
 # Get all short links saved by the current user
 # ----------------------------------------------
 
 class ShortlinkDetail(ShortlinkResponse):
-    title: str | None = Field(default=None, max_length=80)
-    clicks: int = Field(ge=0)
-    is_active: bool
-    expires_at: datetime.datetime | None
+    title: str | None = Field(default=None, max_length=80, examples=["About Us"])
+    clicks: int = Field(ge=0, examples=[0])
+    is_active: bool = Field(examples=[True])
+    expires_at: datetime.datetime | None = Field(examples=[None])
 
 
 class ShortlinkListResponse(BaseModel):
-    page: int
-    limit: int
-    total: int
+    page: int = Field(examples=[1])
+    limit: int = Field(examples=[20])
+    total: int = Field(examples=[1])
     items: list[ShortlinkDetail]
 
 
@@ -459,7 +473,7 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
 # --------------------------------------
 
 class ShortlinkDeleteResponse(BaseModel):
-    message: str
+    message: str = Field(examples=["Custom short link https://loaflinks.ca/menu was successfully deleted by creator user1."])
 
 @router.delete("/{shortlink_id}/delete", response_model=ShortlinkDeleteResponse, status_code=status.HTTP_200_OK)
 def delete_short_link(
