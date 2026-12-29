@@ -84,6 +84,8 @@ CREATE TABLE short_urls (
         CHECK (char_length(title) <= 80),
     copy_format TEXT NOT NULL DEFAULT 'link' CONSTRAINT short_urls_copy_format_length_check
         CHECK (char_length(copy_format) <= 20),
+    upload_type TEXT NOT NULL DEFAULT 'single' CONSTRAINT short_urls_upload_type_check
+        CHECK (upload_type IN ('single', 'batch')),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -169,6 +171,8 @@ CREATE TABLE qrcodes (
         CHECK (char_length(frame) <= 20),
     caption TEXT NOT NULL DEFAULT 'none' CONSTRAINT qrcodes_caption_length_check
         CHECK (char_length(caption) <= 20),
+    upload_type TEXT NOT NULL DEFAULT 'single' CONSTRAINT qrcodes_upload_type_check
+        CHECK (upload_type IN ('single', 'batch')),
     qr_code_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -208,6 +212,8 @@ CREATE TABLE barcodes (
         CHECK (char_length(frame) <= 20),
     caption TEXT CONSTRAINT barcodes_caption_length_check
         CHECK (char_length(caption) <= 200),
+    upload_type TEXT NOT NULL DEFAULT 'single' CONSTRAINT barcodes_upload_type_check
+        CHECK (upload_type IN ('single', 'batch')),
     barcode_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -230,11 +236,11 @@ CREATE INDEX IF NOT EXISTS idx_bar_owner_date
 -- Deleting a short link, QR code, or barcode cascades to its analytics events.
 CREATE TABLE analytics (
     event_id BIGSERIAL,
-    shortlink_id INTEGER CONSTRAINT analytics_shortlink_id_fkey
+    shortlink_id INTEGER CONSTRAINT fk_analytics_click_to_short_url
         REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
-    qrcode_id INTEGER CONSTRAINT analytics_qrcode_id_fkey
+    qrcode_id INTEGER CONSTRAINT fk_analytics_scan_to_qr_code
         REFERENCES qrcodes(qrcode_id) ON DELETE CASCADE,
-    barcode_id INTEGER CONSTRAINT analytics_barcode_id_fkey
+    barcode_id INTEGER CONSTRAINT fk_analytics_scan_to_barcode
         REFERENCES barcodes(barcode_id) ON DELETE CASCADE,
     event_type TEXT NOT NULL,
     event_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -163,6 +163,7 @@ For a link to `https://example.com/about`, the ending `about-us` produces the pu
 | custom_path | TEXT | Max 64 characters | The API requires a nonblank ending for `custom`. Omit it or send `null` for all other styles. |
 | title | TEXT | Max 80 characters | Optional link title for saved-resource history, sharing, and the title-based ending (e.g., `My Website`) |
 | copy_format | TEXT | NOT NULL DEFAULT 'link', Max 20 characters | Sharing format: `link` or `title-link` |
+| upload_type | TEXT | NOT NULL DEFAULT 'single', CHECK `single` or `batch` | Source of the first successful creation of this shared link record. Reuse keeps the saved value. |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
 | expires_at | TIMESTAMPTZ |  | Optional expiration time |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the record was created |
@@ -213,6 +214,8 @@ CREATE TABLE IF NOT EXISTS short_urls (
         CHECK (char_length(title) <= 80),
     copy_format TEXT NOT NULL DEFAULT 'link' CONSTRAINT short_urls_copy_format_length_check
         CHECK (char_length(copy_format) <= 20),
+    upload_type TEXT NOT NULL DEFAULT 'single'
+        CONSTRAINT short_urls_upload_type_check CHECK (upload_type IN ('single', 'batch')),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -361,11 +364,14 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
 | `original_url = 'https://example.com/about'` | The user supplies the destination. | The redirect returns this URL in the `Location` header. |
 | `scans = 0` | The API counts matching `analytics` rows. | A successful public redirect adds one event. The next detail request shows `1`. |
 
+The create and detail response includes `upload_type` (`single` or `batch`), matching the first successful creation path of the saved row.
+
 **Creation and reuse**
 
 - `POST /qr-codes/create` requires an authenticated account. The only required request field is `original_url`. The API trims it, checks for HTTP or HTTPS and a hostname, and rejects embedded credentials and unknown fields.
 - The title may be omitted or `null`. Omitted design settings use the defaults below. Explicit `null` is invalid for design settings.
 - Reuse requires the same `user_id`, `original_url`, `title`, `pattern`, `corners`, `color`, `frame` and `caption`. The API chooses the highest matching `qrcode_id` with `is_active = TRUE` and no expiry or a future expiry. Reuse keeps the ID, code, path, creation time and scan history.
+- `upload_type` records whether this row was first created through the single-create endpoint or Bulk Upload. Reusing a row preserves its original value.
 - A different owner or design gets a separate row and scan history. The API checks up to ten candidate codes. Database uniqueness applies to the code and path individually. The reuse check is application logic, so concurrent requests can still create matching designs.
 
 **Reading and redirecting**
@@ -408,6 +414,7 @@ Suppose user 3 saves a QR code for `https://example.com/about`. The example uses
 | frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style, either `none` or `border` |
 | caption | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Caption style: `none`, `text`, `pill`, or `arrow` |
 | qr_code_image | TEXT |  | Optional reference to a backend-rendered image (e.g., `qrcodes/abc123.png`) |
+| upload_type | TEXT | NOT NULL DEFAULT 'single', CHECK `single` or `batch` | Whether this QR code row was first created singly or by Bulk Upload; reuse keeps its value. |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
 | expires_at | TIMESTAMPTZ |  | Optional expiration time |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the record was created |
@@ -446,6 +453,8 @@ CREATE TABLE IF NOT EXISTS qrcodes (
         CHECK (char_length(frame) <= 20),
     caption TEXT NOT NULL DEFAULT 'none' CONSTRAINT qrcodes_caption_length_check
         CHECK (char_length(caption) <= 20),
+    upload_type TEXT NOT NULL DEFAULT 'single'
+        CONSTRAINT qrcodes_upload_type_check CHECK (upload_type IN ('single', 'batch')),
     qr_code_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -495,6 +504,7 @@ The implemented barcode create (`POST /barcode/create`), detail (`GET /barcode/{
 | frame | TEXT | NOT NULL DEFAULT 'none', Max 20 characters | Frame style, either `none` or `border` |
 | caption | TEXT | Nullable, max 200 characters | Text displayed with the barcode (e.g., `Scan for menu`). `NULL` hides it. |
 | barcode_image | TEXT |  | Optional reference to a backend-rendered image (e.g., `barcodes/bar456.png`) |
+| upload_type | TEXT | NOT NULL DEFAULT 'single', CHECK `single` or `batch` | Whether this barcode row was first created singly or by Bulk Upload; reuse keeps its value. |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | Whether the resource is enabled |
 | expires_at | TIMESTAMPTZ |  | Optional expiration time |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT CURRENT_TIMESTAMP | When the record was created |
@@ -530,6 +540,8 @@ CREATE TABLE IF NOT EXISTS barcodes (
         CHECK (char_length(frame) <= 20),
     caption TEXT CONSTRAINT barcodes_caption_length_check
         CHECK (char_length(caption) <= 200),
+    upload_type TEXT NOT NULL DEFAULT 'single'
+        CONSTRAINT barcodes_upload_type_check CHECK (upload_type IN ('single', 'batch')),
     barcode_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -613,11 +625,11 @@ GROUP BY su.shortlink_id;
 ```sql
 CREATE TABLE IF NOT EXISTS analytics (
     event_id BIGSERIAL,
-    shortlink_id INTEGER CONSTRAINT analytics_shortlink_id_fkey
+    shortlink_id INTEGER CONSTRAINT fk_analytics_click_to_short_url
         REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
-    qrcode_id INTEGER CONSTRAINT analytics_qrcode_id_fkey
+    qrcode_id INTEGER CONSTRAINT fk_analytics_scan_to_qr_code
         REFERENCES qrcodes(qrcode_id) ON DELETE CASCADE,
-    barcode_id INTEGER CONSTRAINT analytics_barcode_id_fkey
+    barcode_id INTEGER CONSTRAINT fk_analytics_scan_to_barcode
         REFERENCES barcodes(barcode_id) ON DELETE CASCADE,
     event_type TEXT NOT NULL,
     event_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -867,10 +879,10 @@ CREATE TABLE IF NOT EXISTS bulk_jobs (
 |--------|------|-------------|-------------|
 | job_id | UUID | PRIMARY KEY with row_number, REFERENCES bulk_jobs(job_id) ON DELETE CASCADE | Owning batch |
 | row_number | INTEGER | PRIMARY KEY with job_id, positive | Original source row number returned as `row` |
-| row_input | JSONB | NOT NULL, JSON object | Original URL and any output settings supplied for this row |
+| row_input | JSONB | NOT NULL, JSON object | Submitted job row values, including original_url and any per-row settings. These override matching bulk_jobs.batch_defaults during processing. |
 | status | TEXT | NOT NULL DEFAULT queued | Queued, processing, created, reused, or failed |
 | output_item_id | INTEGER | Required for created and reused | Internal ID of the generated or reused item. Depending on `output_type`, it identifies a `shortlink_id`, `qrcode_id`, or `barcode_id` |
-| output_url | TEXT | Required for created and reused | Public address returned at processing time |
+| output_url | TEXT | Required for created and reused | Share address saved when the row succeeds. Short links use the returned short_link. QR codes and barcodes use the public origin plus the returned qr_code_url or barcode_url scan path. |
 | error | JSONB | Required for failed | Error code and message returned for this row |
 
 **Indexes:**
@@ -908,6 +920,8 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 **Validation example:** A failed row requires an error object. A created or reused row requires an output item ID and output URL.
 
 **Example row** — Row 18 submits `{"original_url":"https://example.com/menu","title":"Menu","path_style":"title"}` as its `row_input`. If the batch creates short links and this row succeeds, `output_item_id = 42` identifies short link 42 in `short_urls`. The `output_url` is the address users can open, such as `https://loaflinks.ca/menu`.
+
+`bulk_upload_rows.output_item_id` is a polymorphic link: `bulk_jobs.output_type` tells the application whether that ID belongs to `short_urls.shortlink_id`, `qrcodes.qrcode_id`, or `barcodes.barcode_id`. It is an application-level relationship and does not use a database foreign key.
 
 ---
 
@@ -985,6 +999,7 @@ CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, stat
 8. **Database setup**
    - The [schema reset](loaflink-schema.sql) drops and recreates all 12 tables. For an existing database, run only the migrations that apply.
    - The [user profile migration](fastapi/migrations/2026_12_23_remove_user_profile_fields.sql) drops two retired profile columns. The [account name migration](fastapi/migrations/2026_12_23_drop_user_display_name.sql) drops the separate name column. Back up any values you need before dropping columns.
+   - The [upload type migration](fastapi/migrations/2026_12_26_add_upload_type.sql) adds the `single`/`batch` source field to all three resource tables. Existing rows default to `single`.
    - The [QR path migration](fastapi/migrations/2026_12_23_add_qr_code_url.sql) and [barcode path migration](fastapi/migrations/2026_12_23_add_barcode_url.sql) add missing scan paths to `qrcodes` and `barcodes` respectively.
    - The [barcode caption migration](fastapi/migrations/2026_12_23_drop_barcode_custom_caption.sql) moves the saved text into a single nullable `caption` column.
    - Run the [design options migration](fastapi/migrations/2026_12_23_update_design_options.sql) before loading saved records with the updated API. It resets retired frames to `none` and retired QR corners to `square` while preserving all other styles.

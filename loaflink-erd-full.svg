@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2430 2053" role="img" aria-labelledby="title description">
   <title id="title">LoafLink full entity relationship diagram</title>
-  <desc id="description">All columns across the twelve PostgreSQL tables, with shared short-link account associations and the code registry lifecycle note.</desc>
+  <desc id="description">All columns across the twelve PostgreSQL tables. Resource rows record single or batch creation; bulk row output IDs resolve by the parent job output_type.</desc>
   <style>
     text { fill: #182E40; font: 14px ui-monospace, Menlo, Consolas, monospace }
     .name { fill: white; font: bold 19px system-ui, sans-serif }
@@ -15,6 +15,7 @@
   <text x="40" y="51" class="page-title">LoafLink · Full ER Diagram</text>
   <text x="40" y="79" class="note">PK = primary key · FK = foreign key · UK = unique key · * = composite or partial key</text>
   <text x="40" y="103" class="note">OAuth codes are stored in Redis. Short links are shared through short_url_users; analytics stay on the shared link.</text>
+  <text x="40" y="127" class="note">bulk_upload_rows.output_item_id resolves to short_urls, qrcodes, or barcodes by bulk_jobs.output_type (logical link, no FK).</text>
   <path class="edge" d="M1200 700 V935 M215 935 H2215"/>
   <path class="edge" d="M215 935 V1035"/>
   <text x="215" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
@@ -175,10 +176,10 @@
   <text x="52" y="758" class="note">One row per user/link pair</text>
   </g>
   <g id="short_urls" role="group" aria-label="short_urls">
-  <rect x="40" y="1035" width="350" height="418" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="40" y="1035" width="350" height="443" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M48 1035 H382 Q390 1035 390 1043 V1073 H40 V1043 Q40 1035 48 1035Z" fill="#2F6496"/>
   <text x="215" y="1060" class="name" text-anchor="middle">short_urls</text>
-  <path class="rule" d="M212 1073 V1453 M318 1073 V1453"/>
+  <path class="rule" d="M212 1073 V1478 M318 1073 V1478"/>
   <text x="52" y="1093" class="heading">Column name</text>
   <text x="222" y="1093" class="heading">Data type</text>
   <text x="354" y="1093" class="heading" text-anchor="middle">Key</text>
@@ -239,6 +240,10 @@
   <text x="52" y="1420" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
   <text x="222" y="1420" class="">TIMESTAMPTZ</text>
   <text x="354" y="1420" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M40 1428 H390"/>
+  <text x="52" y="1445" class=""><title>NOT NULL DEFAULT single; single or batch</title>upload_type</text>
+  <text x="222" y="1445" class="">TEXT</text>
+  <path class="rule" d="M40 1453 H390"/>
   </g>
   </g>
   <g id="short_code_registry" role="group" aria-label="short_code_registry">
@@ -273,10 +278,10 @@
   <text x="52" y="1946" style="font-size:10px" class="note">Retired: shortlink_id is NULL;</text>
   <text x="52" y="1967" style="font-size:10px" class="note">retired_at has a date; code stays reserved.</text>
   <g id="qrcodes" role="group" aria-label="qrcodes">
-  <rect x="440" y="1035" width="350" height="468" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="440" y="1035" width="350" height="493" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M448 1035 H782 Q790 1035 790 1043 V1073 H440 V1043 Q440 1035 448 1035Z" fill="#2F6496"/>
   <text x="615" y="1060" class="name" text-anchor="middle">qrcodes</text>
-  <path class="rule" d="M612 1073 V1503 M718 1073 V1503"/>
+  <path class="rule" d="M612 1073 V1528 M718 1073 V1528"/>
   <text x="452" y="1093" class="heading">Column name</text>
   <text x="622" y="1093" class="heading">Data type</text>
   <text x="754" y="1093" class="heading" text-anchor="middle">Key</text>
@@ -345,13 +350,17 @@
   <text x="452" y="1470" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
   <text x="622" y="1470" class="">TIMESTAMPTZ</text>
   <text x="754" y="1470" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M440 1478 H790"/>
+  <text x="452" y="1495"><title>NOT NULL DEFAULT single; single or batch</title>upload_type</text>
+  <text x="622" y="1495">TEXT</text>
+  <path class="rule" d="M440 1503 H790"/>
   </g>
   </g>
   <g id="barcodes" role="group" aria-label="barcodes">
-  <rect x="840" y="1035" width="350" height="443" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="840" y="1035" width="350" height="468" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M848 1035 H1182 Q1190 1035 1190 1043 V1073 H840 V1043 Q840 1035 848 1035Z" fill="#2F6496"/>
   <text x="1015" y="1060" class="name" text-anchor="middle">barcodes</text>
-  <path class="rule" d="M1012 1073 V1478 M1118 1073 V1478"/>
+  <path class="rule" d="M1012 1073 V1503 M1118 1073 V1503"/>
   <text x="852" y="1093" class="heading">Column name</text>
   <text x="1022" y="1093" class="heading">Data type</text>
   <text x="1154" y="1093" class="heading" text-anchor="middle">Key</text>
@@ -417,6 +426,10 @@
   <text x="852" y="1470" class=""><title>NOT NULL DEFAULT CURRENT_TIMESTAMP</title>updated_at</text>
   <text x="1022" y="1470" class="">TIMESTAMPTZ</text>
   <text x="1154" y="1470" class="key" text-anchor="middle"></text>
+  <path class="rule" d="M840 1478 H1190"/>
+  <text x="852" y="1495"><title>NOT NULL DEFAULT single; single or batch</title>upload_type</text>
+  <text x="1022" y="1495">TEXT</text>
+  <path class="rule" d="M840 1503 H1190"/>
   </g>
   <g id="analytics" role="group" aria-label="analytics">
   <rect x="445" y="1668" width="745" height="293" rx="8" fill="white" stroke="#668DB0"/>
@@ -624,7 +637,7 @@
   <text x="2222" y="1778" class="">INTEGER</text>
   <text x="2354" y="1778" class="key" text-anchor="middle">PK*</text>
   <path class="rule" d="M2040 1786 H2390"/>
-  <text x="2052" y="1803" class=""><title>NOT NULL, JSON object</title>row_input</text>
+  <text x="2052" y="1803" class=""><title>Submitted destination and per-row settings (JSON object)</title>row_input</text>
   <text x="2222" y="1803" class="">JSONB</text>
   <text x="2354" y="1803" class="key" text-anchor="middle"></text>
   <path class="rule" d="M2040 1811 H2390"/>
@@ -636,7 +649,7 @@
   <text x="2222" y="1853" class="">INTEGER</text>
   <text x="2354" y="1853" class="key" text-anchor="middle"></text>
   <path class="rule" d="M2040 1861 H2390"/>
-  <text x="2052" y="1878" class=""><title>Required for created and reused</title>output_url</text>
+  <text x="2052" y="1878" class=""><title>Saved share address: short_link or the public origin plus the QR or barcode scan path</title>output_url</text>
   <text x="2222" y="1878" class="">TEXT</text>
   <text x="2354" y="1878" class="key" text-anchor="middle"></text>
   <path class="rule" d="M2040 1886 H2390"/>

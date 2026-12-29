@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Literal
 
 import secrets
 import string
@@ -73,6 +74,7 @@ class BarcodeResponse(BarcodeRequest):
     model_config = ConfigDict(from_attributes=True)
 
     barcode_id: int = Field(gt=0)
+    upload_type: Literal["single", "batch"]
     user_id: int
     tracking_code: str = Field(min_length=1, max_length=64, examples=["bar456"])
     barcode_url: str = Field(
@@ -110,6 +112,15 @@ def create_barcode(
     request: BarcodeRequest,
     user: user_dependency,
     db: db_dependency,
+) -> BarcodeResponse:
+    return create_barcode_with_source(request, user, db, "single")
+
+
+def create_barcode_with_source(
+    request: BarcodeRequest,
+    user: user_dependency,
+    db: db_dependency,
+    upload_type: str,
 ) -> BarcodeResponse:
     title = request.title.strip() if request.title else None
 
@@ -163,6 +174,7 @@ def create_barcode(
             color=request.color.value,
             frame=request.frame.value,
             caption=request.caption,
+            upload_type=upload_type,
         )
         db.add(barcode)
 

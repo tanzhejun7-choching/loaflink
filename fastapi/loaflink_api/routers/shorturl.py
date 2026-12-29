@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from typing import Optional
+from typing import Literal, Optional
 
 from .auth import db_dependency, user_dependency
 from ..models import Analytics, ShortCodeRegistry, ShortUrls, ShortUrlUsers
@@ -114,6 +114,7 @@ class ShortlinkResponse(ShortlinkCreate):
     short_code: str
     created_at: datetime.datetime
     created_by_user_id: int | None
+    upload_type: Literal["single", "batch"]
 
 
 # --------------------------------------
@@ -123,6 +124,15 @@ class ShortlinkResponse(ShortlinkCreate):
 async def create_short_url(user: user_dependency,
                        db:db_dependency,
                        request:ShortlinkCreate):
+    return await create_short_url_with_source(user, db, request, "single")
+
+
+async def create_short_url_with_source(
+    user: user_dependency,
+    db: db_dependency,
+    request: ShortlinkCreate,
+    upload_type: str,
+):
 
     # Automatic links reuse by destination; customized links reuse by full configuration.
     existing_query = select(ShortUrls).where(
@@ -183,6 +193,7 @@ async def create_short_url(user: user_dependency,
                 custom_path=request.custom_path.strip() if request.custom_path else None,
                 title=request.title.strip() if request.title else None,
                 copy_format=request.copy_format.value,
+                upload_type=upload_type,
             )
             db.add(link)
             # Flush assigns the record ID and can raise on a code already in use.

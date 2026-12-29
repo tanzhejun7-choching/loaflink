@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Literal
 from sqlalchemy import func, or_, select
 
 from ..models import Analytics, QRcodes
@@ -88,6 +89,7 @@ class QRcodeResponse(QRcodeRequest):
     model_config = ConfigDict(from_attributes=True)
 
     qrcode_id: int
+    upload_type: Literal["single", "batch"]
     user_id: int
     qr_code_url: str = Field(
         description="Saved public scan path.",
@@ -123,6 +125,15 @@ def create_qrcode(
     request: QRcodeRequest,
     user: user_dependency,
     db: db_dependency,
+) -> QRcodeResponse:
+    return create_qrcode_with_source(request, user, db, "single")
+
+
+def create_qrcode_with_source(
+    request: QRcodeRequest,
+    user: user_dependency,
+    db: db_dependency,
+    upload_type: str,
 ) -> QRcodeResponse:
     """Create a QR code or reuse the user's identical active configuration."""
 
@@ -181,6 +192,7 @@ def create_qrcode(
             color=request.color.value,
             frame=request.frame.value,
             caption=request.caption.value,
+            upload_type=upload_type,
         )
         db.add(qrcode)
         db.commit()

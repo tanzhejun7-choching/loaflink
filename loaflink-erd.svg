@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1490" role="img" aria-labelledby="title description">
   <title id="title">LoafLink entity relationship diagram</title>
-  <desc id="description">Twelve PostgreSQL tables. Short links are shared through short_url_users. The short_code_registry lifecycle note explains code retirement.</desc>
+  <desc id="description">Twelve PostgreSQL tables. Resource rows track single or batch creation. Bulk output IDs resolve by output_type. Short links are shared through short_url_users.</desc>
   <style>
     text { fill: #182E40; font: 15px ui-monospace, Menlo, Consolas, monospace }
     .title { fill: white; font: bold 19px system-ui, sans-serif }
@@ -381,6 +381,8 @@
   <text x="700" y="1094" class="heading">Storage notes</text>
   <text x="700" y="1125">Password reset fields are stored in users.</text>
   <text x="700" y="1156">One-time OAuth authorization codes are stored in Redis.</text>
+  <text x="700" y="1187">Bulk row output_item_id resolves by bulk_jobs.output_type:</text>
+  <text x="700" y="1218">short_urls, qrcodes, or barcodes (logical link; no FK).</text>
   <text x="1365" y="978" text-anchor="middle" class="edge-label">users.user_id =</text>
   <text x="1365" y="997" text-anchor="middle" class="edge-label">bulk_jobs.user_id</text>
   <text x="1377" y="1038" class="cardinality">0..*</text>
@@ -408,4 +410,6 @@
   <text x="1237" y="1200" class="muted">...</text>
   <text x="1371" y="1200" class="muted">...</text>
   <text x="1467" y="1200" class="muted">...</text>
+  <text x="700" y="1249">row_input stores the submitted destination and settings.</text>
+  <text x="700" y="1280">output_url stores the resulting share address.</text>
 </svg>
