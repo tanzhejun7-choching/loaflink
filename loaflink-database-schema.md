@@ -881,8 +881,9 @@ CREATE TABLE IF NOT EXISTS bulk_jobs (
 | row_number | INTEGER | PRIMARY KEY with job_id, positive | Original source row number returned as `row` |
 | row_input | JSONB | NOT NULL, JSON object | Submitted job row values, including original_url and any per-row settings. These override matching bulk_jobs.batch_defaults during processing. |
 | status | TEXT | NOT NULL DEFAULT queued | Queued, processing, created, reused, or failed |
-| output_item_id | INTEGER | Required for created and reused | Internal ID of the generated or reused item. Depending on `output_type`, it identifies a `shortlink_id`, `qrcode_id`, or `barcode_id` |
-| output_url | TEXT | Required for created and reused | Share address saved when the row succeeds. Short links use the returned short_link. QR codes and barcodes use the public origin plus the returned qr_code_url or barcode_url scan path. |
+| shortlink_id | INTEGER | REFERENCES short_urls(shortlink_id) ON DELETE SET NULL | Created or reused short link, if applicable |
+| qrcode_id | INTEGER | REFERENCES qrcodes(qrcode_id) ON DELETE SET NULL | Created or reused QR code, if applicable |
+| barcode_id | INTEGER | REFERENCES barcodes(barcode_id) ON DELETE SET NULL | Created or reused barcode, if applicable |
 | error | JSONB | Required for failed | Error code and message returned for this row |
 
 **Indexes:**
@@ -899,29 +900,23 @@ CREATE TABLE IF NOT EXISTS bulk_upload_rows (
     row_number INTEGER,
     row_input JSONB NOT NULL,
     status TEXT NOT NULL DEFAULT 'queued',
-    output_item_id INTEGER,
-    output_url TEXT,
+    shortlink_id INTEGER REFERENCES short_urls(shortlink_id) ON DELETE SET NULL,
+    qrcode_id INTEGER REFERENCES qrcodes(qrcode_id) ON DELETE SET NULL,
+    barcode_id INTEGER REFERENCES barcodes(barcode_id) ON DELETE SET NULL,
     error JSONB,
     CONSTRAINT bulk_upload_rows_pkey PRIMARY KEY (job_id, row_number),
     CONSTRAINT bulk_row_number_check CHECK (row_number > 0),
     CONSTRAINT bulk_row_input_check CHECK (jsonb_typeof(row_input) = 'object'),
-    CONSTRAINT bulk_row_status_check CHECK (status IN ('queued', 'processing', 'created', 'reused', 'failed')),
-    CONSTRAINT bulk_row_result_check CHECK (
-        (status IN ('created', 'reused') AND output_item_id > 0 AND output_item_id IS NOT NULL AND output_url IS NOT NULL AND error IS NULL)
-        OR (status = 'failed' AND output_item_id IS NULL AND output_url IS NULL AND error IS NOT NULL AND jsonb_typeof(error) = 'object')
-        OR (status IN ('queued', 'processing') AND output_item_id IS NULL AND output_url IS NULL AND error IS NULL)
-    )
+    CONSTRAINT bulk_row_status_check CHECK (status IN ('queued', 'processing', 'created', 'reused', 'failed'))
 );
 
 -- List rows by status and aggregate progress for a batch.
 CREATE INDEX IF NOT EXISTS idx_bulk_row_status ON bulk_upload_rows (job_id, status, row_number);
 ```
 
-**Validation example:** A failed row requires an error object. A created or reused row requires an output item ID and output URL.
+A successful row stores the ID for its resource type. The rows API reads the current resource address and returns it as `output_url`; the address is not stored in this table. If a resource is deleted, its foreign key becomes NULL and the row remains, with no current output URL.
 
-**Example row** — Row 18 submits `{"original_url":"https://example.com/menu","title":"Menu","path_style":"title"}` as its `row_input`. If the batch creates short links and this row succeeds, `output_item_id = 42` identifies short link 42 in `short_urls`. The `output_url` is the address users can open, such as `https://loaflinks.ca/menu`.
-
-`bulk_upload_rows.output_item_id` is a polymorphic link: `bulk_jobs.output_type` tells the application whether that ID belongs to `short_urls.shortlink_id`, `qrcodes.qrcode_id`, or `barcodes.barcode_id`. It is an application-level relationship and does not use a database foreign key.
+**Example row** — If a batch creates short link 42, its row stores `shortlink_id = 42`. The API reads the link from `short_urls` when listing results.
 
 ---
 

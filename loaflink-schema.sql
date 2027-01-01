@@ -352,18 +352,14 @@ CREATE TABLE bulk_upload_rows (
     row_number INTEGER,
     row_input JSONB NOT NULL,
     status TEXT NOT NULL DEFAULT 'queued',
-    output_item_id INTEGER,
-    output_url TEXT,
+    shortlink_id INTEGER REFERENCES short_urls(shortlink_id) ON DELETE SET NULL,
+    qrcode_id INTEGER REFERENCES qrcodes(qrcode_id) ON DELETE SET NULL,
+    barcode_id INTEGER REFERENCES barcodes(barcode_id) ON DELETE SET NULL,
     error JSONB,
     CONSTRAINT bulk_upload_rows_pkey PRIMARY KEY (job_id, row_number),
     CONSTRAINT bulk_row_number_check CHECK (row_number > 0),
     CONSTRAINT bulk_row_input_check CHECK (jsonb_typeof(row_input) = 'object'),
-    CONSTRAINT bulk_row_status_check CHECK (status IN ('queued', 'processing', 'created', 'reused', 'failed')),
-    CONSTRAINT bulk_row_result_check CHECK (
-        (status IN ('created', 'reused') AND output_item_id > 0 AND output_item_id IS NOT NULL AND output_url IS NOT NULL AND error IS NULL)
-        OR (status = 'failed' AND output_item_id IS NULL AND output_url IS NULL AND error IS NOT NULL AND jsonb_typeof(error) = 'object')
-        OR (status IN ('queued', 'processing') AND output_item_id IS NULL AND output_url IS NULL AND error IS NULL)
-    )
+    CONSTRAINT bulk_row_status_check CHECK (status IN ('queued', 'processing', 'created', 'reused', 'failed'))
 );
 
 -- List rows by status and aggregate progress for a batch.

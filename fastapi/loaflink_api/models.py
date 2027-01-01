@@ -17,7 +17,7 @@ from sqlalchemy import (
 )
 # PostgreSQL types for permission lists, batch data, and identifiers.
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Table
 from datetime import date,datetime
 
@@ -111,6 +111,9 @@ class ShortUrls(Base):
         DateTime(timezone=True), server_default=CURRENT_TIMESTAMP
     )
 
+    created_by_user: Mapped[Users | None] = relationship()
+
+
 
 # associate table between users and shorturls
 class ShortUrlUsers(Base):
@@ -128,6 +131,9 @@ class ShortUrlUsers(Base):
         primary_key=True,
     )
 
+    user: Mapped[Users] = relationship()
+    short_url: Mapped[ShortUrls] = relationship()
+
 
 class ShortCodeRegistry(Base):
     __tablename__ = "short_code_registry"
@@ -139,6 +145,7 @@ class ShortCodeRegistry(Base):
     retired_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), nullable=False, server_default=CURRENT_TIMESTAMP)
 
+    short_url: Mapped[ShortUrls | None] = relationship()
 
 
 class QRcodes(Base):
@@ -171,6 +178,8 @@ class QRcodes(Base):
         DateTime(timezone=True), server_default=CURRENT_TIMESTAMP
     )
 
+    user: Mapped[Users] = relationship()
+
 
 class Barcodes(Base):
     __tablename__ = "barcodes"
@@ -200,6 +209,8 @@ class Barcodes(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=CURRENT_TIMESTAMP
     )
+
+    user: Mapped[Users] = relationship()
 
 
 class Analytics(Base):
@@ -234,6 +245,9 @@ class Analytics(Base):
     browser: Mapped[str | None]
     device_type: Mapped[str | None]
 
+    short_url: Mapped[ShortUrls | None] = relationship()
+    qrcode: Mapped[QRcodes | None] = relationship()
+    barcode: Mapped[Barcodes | None] = relationship()
 
 class AppGrants(Base):
     __tablename__ = "app_grants"
@@ -248,6 +262,8 @@ class AppGrants(Base):
         DateTime(timezone=True), server_default=CURRENT_TIMESTAMP
     )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[Users] = relationship()
 
 
 class AppTokens(Base):
@@ -266,6 +282,7 @@ class AppTokens(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    grant: Mapped[AppGrants] = relationship()
 
 class AccountSessions(Base):
     __tablename__ = "account_sessions"
@@ -277,6 +294,8 @@ class AccountSessions(Base):
         DateTime(timezone=True), server_default=CURRENT_TIMESTAMP
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[Users] = relationship()
 
 
 class BulkJobs(Base):
@@ -297,6 +316,8 @@ class BulkJobs(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    user: Mapped[Users] = relationship()
+
 
 class BulkUploadRows(Base):
     __tablename__ = "bulk_upload_rows"
@@ -309,7 +330,12 @@ class BulkUploadRows(Base):
     row_input: Mapped[dict[str, object]] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(Text, server_default=text("'queued'"))
 
-    # The parent job's output type identifies the resource table.
-    output_item_id: Mapped[int | None]
-    output_url: Mapped[str | None] = mapped_column(Text)
+    shortlink_id: Mapped[int | None] = mapped_column(ForeignKey("short_urls.shortlink_id", ondelete="SET NULL"))
+    qrcode_id: Mapped[int | None] = mapped_column(ForeignKey("qrcodes.qrcode_id", ondelete="SET NULL"))
+    barcode_id: Mapped[int | None] = mapped_column(ForeignKey("barcodes.barcode_id", ondelete="SET NULL"))
     error: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
+
+    job: Mapped[BulkJobs] = relationship()
+    short_url: Mapped[ShortUrls | None] = relationship()
+    qrcode: Mapped[QRcodes | None] = relationship()
+    barcode: Mapped[Barcodes | None] = relationship()

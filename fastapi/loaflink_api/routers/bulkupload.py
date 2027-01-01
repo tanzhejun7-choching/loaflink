@@ -12,6 +12,7 @@ from openpyxl import load_workbook
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from .auth import db_dependency, user_dependency
 from .barcode import (
@@ -112,7 +113,7 @@ class BulkRowResult(BaseModel):
     values: dict[str, object] = Field(description="Submitted row values, including original_url and any per-row settings.")
     status: BulkRowStatus
     output_item_id: int | None = None
-    output_url: str | None = Field(default=None, description="Share address saved for a created or reused resource. QR codes and barcodes return their public scan address.")
+    output_url: str | None = Field(default=None, description="Current share address of the resource, or null if it was deleted.")
     error: dict | None = None
 
 
@@ -379,24 +380,26 @@ def process_bulk_job(job_id: UUID) -> None:
                     result, created = asyncio.run(
                         create_short_url_with_source(user, db, request, "batch", return_created=True)
                     )
-                    item_id, output_url = result.shortlink_id, result.short_link
+                    resource_id = result.shortlink_id
                 elif job.output_type == OutputType.qr_codes.value:
                     result, created = create_qrcode_with_source(
                         request, user, db, "batch", return_created=True
                     )
-                    item_id = result.qrcode_id
-                    output_url = f"{DEFAULT_SHORT_LINK_ORIGIN}{result.qr_code_url}"
+                    resource_id = result.qrcode_id
                 else:
                     result, created = create_barcode_with_source(
                         request, user, db, "batch", return_created=True
                     )
-                    item_id = result.barcode_id
-                    output_url = f"{DEFAULT_SHORT_LINK_ORIGIN}{result.barcode_url}"
+                    resource_id = result.barcode_id
 
                 row = db.get(BulkUploadRows, (job_id, row.row_number))
                 row.status = "created" if created else "reused"
-                row.output_item_id = item_id
-                row.output_url = output_url
+                if job.output_type == OutputType.short_links.value:
+                    row.shortlink_id = resource_id
+                elif job.output_type == OutputType.qr_codes.value:
+                    row.qrcode_id = resource_id
+                else:
+                    row.barcode_id = resource_id
                 row.error = None
                 db.commit()
             except Exception as exc:
@@ -454,6 +457,16 @@ def get_bulk_job_progress(
 # --------------------------------------
 # List bulk job rows
 # --------------------------------------
+def get_output_url(row: BulkUploadRows) -> str | None:
+    if row.short_url:
+        return row.short_url.short_link
+    if row.qrcode:
+        return f"{DEFAULT_SHORT_LINK_ORIGIN}{row.qrcode.qr_code_url}"
+    if row.barcode:
+        return f"{DEFAULT_SHORT_LINK_ORIGIN}{row.barcode.barcode_url}"
+    return None
+
+
 @router.get("/jobs/{job_id}/rows", response_model=BulkRowsPage)
 def list_bulk_job_rows(
     user: user_dependency,
@@ -472,7 +485,11 @@ def list_bulk_job_rows(
         select(func.count()).select_from(query.subquery())
     )
     records = db.execute(
-        query.order_by(BulkUploadRows.row_number)
+        query.options(
+            selectinload(BulkUploadRows.short_url),
+            selectinload(BulkUploadRows.qrcode),
+            selectinload(BulkUploadRows.barcode),
+        ).order_by(BulkUploadRows.row_number)
         .offset((page - 1) * limit)
         .limit(limit)
     ).scalars().all()
@@ -485,8 +502,8 @@ def list_bulk_job_rows(
                 row=record.row_number,
                 values=record.row_input,
                 status=record.status,
-                output_item_id=record.output_item_id,
-                output_url=record.output_url,
+                output_item_id=record.shortlink_id or record.qrcode_id or record.barcode_id,
+                output_url=get_output_url(record),
                 error=record.error,
             )
             for record in records

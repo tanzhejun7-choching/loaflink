@@ -1572,7 +1572,7 @@ Resources first created through a single-resource create endpoint return `upload
 **Batch processing notes**
 
 - A job has one `bulk_jobs` row and one `bulk_upload_rows` row per submitted input. Use `job_id` and `row` to match each result to the reviewed input.
-- `output_item_id` is interpreted as `shortlink_id`, `qrcode_id`, or `barcode_id` according to `output_type`. For both created and reused rows, the worker takes the URL from the resource creation result. For short links it copies `short_link` directly, including any custom domain. For QR codes and barcodes it prefixes the returned `qr_code_url` or `barcode_url` scan path with `https://loaflinks.ca`. Listing rows returns that saved address.
+- Each successful row stores the matching short link, QR code, or barcode foreign key. The rows API returns it as `output_item_id` and reads the current `output_url` from the resource. QR and barcode scan paths use the public origin `https://loaflinks.ca`. If the resource is deleted, both result fields are null while the row status remains unchanged.
 - Store generated resources in their Short Links, QR Codes, or Barcodes tables. The resource creation function commits the resource before the worker saves its row result. One failed row does not roll back other rows.
 - To retry failures, submit only failed inputs as a new job with a new idempotency key.
 

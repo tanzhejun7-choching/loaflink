@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2430 2053" role="img" aria-labelledby="title description">
   <title id="title">LoafLink full entity relationship diagram</title>
-  <desc id="description">All columns across the twelve PostgreSQL tables. Resource rows record single or batch creation; bulk row output IDs resolve by the parent job output_type.</desc>
+  <desc id="description">All columns across the twelve PostgreSQL tables. Resource rows record single or batch creation; bulk rows reference the generated short link, QR code, or barcode.</desc>
   <style>
     text { fill: #182E40; font: 14px ui-monospace, Menlo, Consolas, monospace }
     .name { fill: white; font: bold 19px system-ui, sans-serif }
@@ -15,12 +15,14 @@
   <text x="40" y="51" class="page-title">LoafLink · Full ER Diagram</text>
   <text x="40" y="79" class="note">PK = primary key · FK = foreign key · UK = unique key · * = composite or partial key</text>
   <text x="40" y="103" class="note">OAuth codes are stored in Redis. Short links are shared through short_url_users; analytics stay on the shared link.</text>
-  <text x="40" y="127" class="note">bulk_upload_rows.output_item_id resolves to short_urls, qrcodes, or barcodes by bulk_jobs.output_type (logical link, no FK).</text>
+  <text x="40" y="127" class="note">bulk_upload_rows links to its generated resource with a nullable foreign key; deleting the resource preserves the row.</text>
   <path class="edge" d="M1200 700 V935 M215 935 H2215"/>
   <path class="edge" d="M215 935 V1035"/>
+  <text x="215" y="960" class="edge-label" text-anchor="middle">First created by</text>
   <text x="215" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
   <text x="215" y="999" class="edge-label" text-anchor="middle">short_urls.created_by_user_id</text>
   <path class="edge" d="M1000 400 H390 V679"/>
+  <text x="690" y="370" class="edge-label" text-anchor="middle">Saved or reused by</text>
   <text x="690" y="390" class="edge-label" text-anchor="middle">users.user_id =</text>
   <text x="690" y="409" class="edge-label" text-anchor="middle">short_url_users.user_id</text>
   <path class="edge" d="M40 679 H12 V1200 H40"/>
@@ -153,10 +155,10 @@
   <text x="1364" y="692" class="key" text-anchor="middle"></text>
   </g>
   <g id="short_url_users" role="group" aria-label="short_url_users">
-  <rect x="40" y="600" width="350" height="166" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="40" y="600" width="350" height="141" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M48 600 H382 Q390 600 390 608 V638 H40 V608 Q40 600 48 600Z" fill="#2F6496"/>
   <text x="215" y="625" class="name" text-anchor="middle">short_url_users</text>
-  <path class="rule" d="M212 638 V741 M318 638 V741"/>
+  <path class="rule" d="M212 638 V716 M318 638 V716"/>
   <text x="52" y="658" class="heading">Column name</text>
   <text x="222" y="658" class="heading">Data type</text>
   <text x="354" y="658" class="heading" text-anchor="middle">Key</text>
@@ -169,11 +171,7 @@
   <text x="222" y="708">INTEGER</text>
   <text x="354" y="708" class="key" text-anchor="middle">PK/FK</text>
   <path class="rule" d="M40 716 H390"/>
-  <text x="52" y="733">created_at</text>
-  <text x="222" y="733">TIMESTAMPTZ</text>
-  <text x="354" y="733" class="key" text-anchor="middle"></text>
-  <path class="rule" d="M40 741 H390"/>
-  <text x="52" y="758" class="note">One row per user/link pair</text>
+  <text x="52" y="733" class="note">One row per user/link pair</text>
   </g>
   <g id="short_urls" role="group" aria-label="short_urls">
   <rect x="40" y="1035" width="350" height="443" rx="8" fill="white" stroke="#668DB0"/>
@@ -621,10 +619,10 @@
   <text x="2354" y="1320" class="key" text-anchor="middle"></text>
   </g>
   <g id="bulk_upload_rows" role="group" aria-label="bulk_upload_rows">
-  <rect x="2040" y="1668" width="350" height="243" rx="8" fill="white" stroke="#668DB0"/>
+  <rect x="2040" y="1668" width="350" height="268" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M2048 1668 H2382 Q2390 1668 2390 1676 V1706 H2040 V1676 Q2040 1668 2048 1668Z" fill="#2F6496"/>
   <text x="2215" y="1693" class="name" text-anchor="middle">bulk_upload_rows</text>
-  <path class="rule" d="M2212 1706 V1911 M2318 1706 V1911"/>
+  <path class="rule" d="M2212 1706 V1936 M2318 1706 V1936"/>
   <text x="2052" y="1726" class="heading">Column name</text>
   <text x="2222" y="1726" class="heading">Data type</text>
   <text x="2354" y="1726" class="heading" text-anchor="middle">Key</text>
@@ -645,17 +643,20 @@
   <text x="2222" y="1828" class="">TEXT</text>
   <text x="2354" y="1828" class="key" text-anchor="middle"></text>
   <path class="rule" d="M2040 1836 H2390"/>
-  <text x="2052" y="1853" class=""><title>Required for created and reused</title>output_item_id</text>
-  <text x="2222" y="1853" class="">INTEGER</text>
-  <text x="2354" y="1853" class="key" text-anchor="middle"></text>
+  <text x="2052" y="1853"><title>REFERENCES short_urls ON DELETE SET NULL</title>shortlink_id</text>
+  <text x="2222" y="1853">INTEGER</text>
+  <text x="2354" y="1853" class="key" text-anchor="middle">FK</text>
   <path class="rule" d="M2040 1861 H2390"/>
-  <text x="2052" y="1878" class=""><title>Saved share address: short_link or the public origin plus the QR or barcode scan path</title>output_url</text>
-  <text x="2222" y="1878" class="">TEXT</text>
-  <text x="2354" y="1878" class="key" text-anchor="middle"></text>
+  <text x="2052" y="1878"><title>REFERENCES qrcodes ON DELETE SET NULL</title>qrcode_id</text>
+  <text x="2222" y="1878">INTEGER</text>
+  <text x="2354" y="1878" class="key" text-anchor="middle">FK</text>
   <path class="rule" d="M2040 1886 H2390"/>
-  <text x="2052" y="1903" class=""><title>Required for failed</title>error</text>
-  <text x="2222" y="1903" class="">JSONB</text>
-  <text x="2354" y="1903" class="key" text-anchor="middle"></text>
+  <text x="2052" y="1903"><title>REFERENCES barcodes ON DELETE SET NULL</title>barcode_id</text>
+  <text x="2222" y="1903">INTEGER</text>
+  <text x="2354" y="1903" class="key" text-anchor="middle">FK</text>
+  <path class="rule" d="M2040 1911 H2390"/>
+  <text x="2052" y="1928"><title>Required for failed</title>error</text>
+  <text x="2222" y="1928">JSONB</text>
   </g>
   <text x="40" y="2018" class="note">Key markers show participation. See the database schema for composite key membership, partial-index predicates, defaults, and checks.</text>
 </svg>
