@@ -3,10 +3,7 @@ import uuid
 
 from sqlalchemy import (
     BigInteger,
-    Boolean,
     CheckConstraint,
-    Column,
-    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -89,13 +86,13 @@ class ShortUrls(Base):
         ),
     )
 
-    shortlink_id: Mapped[int] = mapped_column(primary_key=True)
+    short_url_id: Mapped[int] = mapped_column(primary_key=True)
     created_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.user_id", ondelete="SET NULL")
     )
     original_url: Mapped[str]
     short_code: Mapped[str | None] = mapped_column(Text, unique=True)
-    short_link: Mapped[str] = mapped_column(Text, unique=True)
+    short_url: Mapped[str] = mapped_column(Text, unique=True)
     domain: Mapped[str | None]
     path_style: Mapped[str] = mapped_column(Text, server_default=text("'automatic'"))
     custom_path: Mapped[str | None]
@@ -119,15 +116,15 @@ class ShortUrls(Base):
 class ShortUrlUsers(Base):
     __tablename__ = "short_url_users"
     __table_args__ = (
-        Index("idx_short_url_users_link", "shortlink_id", "user_id"),
+        Index("idx_short_url_users_link", "short_url_id", "user_id"),
     )
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.user_id", ondelete="CASCADE"),
         primary_key=True,
     )
-    shortlink_id: Mapped[int] = mapped_column(
-        ForeignKey("short_urls.shortlink_id", ondelete="CASCADE"),
+    short_url_id: Mapped[int] = mapped_column(
+        ForeignKey("short_urls.short_url_id", ondelete="CASCADE"),
         primary_key=True,
     )
 
@@ -139,7 +136,7 @@ class ShortCodeRegistry(Base):
     __tablename__ = "short_code_registry"
 
     # Keep old public codes reserved after a link changes or is deleted.
-    shortlink_id: Mapped[int|None]=mapped_column(ForeignKey("short_urls.shortlink_id", ondelete="SET NULL"))
+    short_url_id: Mapped[int|None]=mapped_column(ForeignKey("short_urls.short_url_id", ondelete="SET NULL"))
     short_code: Mapped[str]=mapped_column(primary_key=True)
     # A null retirement time marks the current code.
     retired_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
@@ -217,17 +214,17 @@ class Analytics(Base):
     __tablename__ = "analytics"
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(shortlink_id, qrcode_id, barcode_id) = 1",
+            "num_nonnulls(short_url_id, qrcode_id, barcode_id) = 1",
             name="analytics_one_resource_check",
         ),
     )
 
     event_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
 
-    # Each event belongs to one short link, QR code, or barcode.
-    shortlink_id: Mapped[int | None] = mapped_column(
+    # Each event belongs to one short URL, QR code, or barcode.
+    short_url_id: Mapped[int | None] = mapped_column(
         Integer,
-        ForeignKey("short_urls.shortlink_id", name="fk_analytics_click_to_short_url", ondelete="CASCADE"),
+        ForeignKey("short_urls.short_url_id", name="fk_analytics_click_to_short_url", ondelete="CASCADE"),
     )
     qrcode_id: Mapped[int | None] = mapped_column(
         Integer,
@@ -330,7 +327,7 @@ class BulkUploadRows(Base):
     row_input: Mapped[dict[str, object]] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(Text, server_default=text("'queued'"))
 
-    shortlink_id: Mapped[int | None] = mapped_column(ForeignKey("short_urls.shortlink_id", ondelete="SET NULL"))
+    short_url_id: Mapped[int | None] = mapped_column(ForeignKey("short_urls.short_url_id", ondelete="SET NULL"))
     qrcode_id: Mapped[int | None] = mapped_column(ForeignKey("qrcodes.qrcode_id", ondelete="SET NULL"))
     barcode_id: Mapped[int | None] = mapped_column(ForeignKey("barcodes.barcode_id", ondelete="SET NULL"))
     error: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))

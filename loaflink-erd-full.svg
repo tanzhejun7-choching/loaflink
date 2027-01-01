@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2430 2053" role="img" aria-labelledby="title description">
   <title id="title">LoafLink full entity relationship diagram</title>
-  <desc id="description">All columns across the twelve PostgreSQL tables. Resource rows record single or batch creation; bulk rows reference the generated short link, QR code, or barcode.</desc>
+  <desc id="description">All columns across the twelve PostgreSQL tables. Resource rows record single or batch creation; bulk rows reference the generated short URL, QR code, or barcode.</desc>
   <style>
     text { fill: #182E40; font: 14px ui-monospace, Menlo, Consolas, monospace }
     .name { fill: white; font: bold 19px system-ui, sans-serif }
@@ -14,7 +14,7 @@
   <rect width="2430" height="2053" fill="#F4F8FB"/>
   <text x="40" y="51" class="page-title">LoafLink · Full ER Diagram</text>
   <text x="40" y="79" class="note">PK = primary key · FK = foreign key · UK = unique key · * = composite or partial key</text>
-  <text x="40" y="103" class="note">OAuth codes are stored in Redis. Short links are shared through short_url_users; analytics stay on the shared link.</text>
+  <text x="40" y="103" class="note">OAuth codes are stored in Redis. Short URLs are shared through short_url_users; analytics stay on the shared link.</text>
   <text x="40" y="127" class="note">bulk_upload_rows links to its generated resource with a nullable foreign key; deleting the resource preserves the row.</text>
   <path class="edge" d="M1200 700 V935 M215 935 H2215"/>
   <path class="edge" d="M215 935 V1035"/>
@@ -26,8 +26,8 @@
   <text x="690" y="390" class="edge-label" text-anchor="middle">users.user_id =</text>
   <text x="690" y="409" class="edge-label" text-anchor="middle">short_url_users.user_id</text>
   <path class="edge" d="M40 679 H12 V1200 H40"/>
-  <text x="50" y="815" class="edge-label">short_urls.shortlink_id =</text>
-  <text x="50" y="834" class="edge-label">short_url_users.shortlink_id</text>
+  <text x="50" y="815" class="edge-label">short_urls.short_url_id =</text>
+  <text x="50" y="834" class="edge-label">short_url_users.short_url_id</text>
   <text x="987" y="390" class="edge-label">1</text>
   <text x="395" y="697" class="edge-label">0..*</text>
   <text x="20" y="695" class="edge-label">0..*</text>
@@ -48,8 +48,8 @@
   <text x="2215" y="981" class="edge-label" text-anchor="middle">users.user_id =</text>
   <text x="2215" y="999" class="edge-label" text-anchor="middle">bulk_jobs.user_id</text>
   <path class="edge" d="M215 1453 V1668"/>
-  <text x="215" y="1593" class="edge-label" text-anchor="middle">short_urls.shortlink_id =</text>
-  <text x="215" y="1611" class="edge-label" text-anchor="middle">short_code_registry.shortlink_id</text>
+  <text x="215" y="1593" class="edge-label" text-anchor="middle">short_urls.short_url_id =</text>
+  <text x="215" y="1611" class="edge-label" text-anchor="middle">short_code_registry.short_url_id</text>
   <path class="edge" d="M1815 1253 V1668"/>
   <text x="1815" y="1593" class="edge-label" text-anchor="middle">app_grants.grant_id =</text>
   <text x="1815" y="1611" class="edge-label" text-anchor="middle">app_tokens.grant_id</text>
@@ -57,8 +57,8 @@
   <text x="2215" y="1593" class="edge-label" text-anchor="middle">bulk_jobs.job_id =</text>
   <text x="2215" y="1611" class="edge-label" text-anchor="middle">bulk_upload_rows.job_id</text>
   <path class="edge" d="M325 1453 V1565 H475 V1668"/>
-  <text x="493" y="1590" class="edge-label" text-anchor="middle">short_urls.shortlink_id =</text>
-  <text x="493" y="1608" class="edge-label" text-anchor="middle">analytics.shortlink_id</text>
+  <text x="493" y="1590" class="edge-label" text-anchor="middle">short_urls.short_url_id =</text>
+  <text x="493" y="1608" class="edge-label" text-anchor="middle">analytics.short_url_id</text>
   <path class="edge" d="M615 1503 V1668"/>
   <text x="615" y="1625" class="edge-label" text-anchor="middle">qrcodes.qrcode_id =</text>
   <text x="615" y="1643" class="edge-label" text-anchor="middle">analytics.qrcode_id</text>
@@ -167,7 +167,7 @@
   <text x="222" y="683">INTEGER</text>
   <text x="354" y="683" class="key" text-anchor="middle">PK/FK</text>
   <path class="rule" d="M40 691 H390"/>
-  <text x="52" y="708"><title>Composite primary key, references short_urls(shortlink_id)</title>shortlink_id</text>
+  <text x="52" y="708"><title>Composite primary key, references short_urls(short_url_id)</title>short_url_id</text>
   <text x="222" y="708">INTEGER</text>
   <text x="354" y="708" class="key" text-anchor="middle">PK/FK</text>
   <path class="rule" d="M40 716 H390"/>
@@ -182,7 +182,7 @@
   <text x="222" y="1093" class="heading">Data type</text>
   <text x="354" y="1093" class="heading" text-anchor="middle">Key</text>
   <path class="rule" d="M40 1103 H390"/>
-  <text x="52" y="1120" class=""><title>PRIMARY KEY</title>shortlink_id</text>
+  <text x="52" y="1120" class=""><title>PRIMARY KEY</title>short_url_id</text>
   <text x="222" y="1120" class="">SERIAL</text>
   <text x="354" y="1120" class="key" text-anchor="middle">PK</text>
   <path class="rule" d="M40 1128 H390"/>
@@ -198,7 +198,7 @@
   <text x="222" y="1195" class="">TEXT</text>
   <text x="354" y="1195" class="key" text-anchor="middle">UK*</text>
   <path class="rule" d="M40 1203 H390"/>
-  <text x="52" y="1220"><title>Saved absolute URL, e.g. https://loaflinks.ca/about-us</title>short_link</text>
+  <text x="52" y="1220"><title>Saved absolute URL, e.g. https://loaflinks.ca/about-us</title>short_url</text>
   <text x="222" y="1220">TEXT</text>
   <text x="354" y="1220" class="key" text-anchor="middle"></text>
   <g transform="translate(0 25)">
@@ -253,7 +253,7 @@
   <text x="222" y="1726" class="heading">Data type</text>
   <text x="354" y="1726" class="heading" text-anchor="middle">Key</text>
   <path class="rule" d="M40 1736 H390"/>
-  <text x="52" y="1753" class=""><title>REFERENCES short_urls(shortlink_id) ON DELETE SET NULL, Required for current codes</title>shortlink_id</text>
+  <text x="52" y="1753" class=""><title>REFERENCES short_urls(short_url_id) ON DELETE SET NULL, Required for current codes</title>short_url_id</text>
   <text x="222" y="1753" class="">INTEGER</text>
   <text x="354" y="1753" class="key" text-anchor="middle">FK / UK*</text>
   <path class="rule" d="M40 1761 H390"/>
@@ -271,9 +271,9 @@
   </g>
   <rect x="40" y="1850" width="350" height="140" rx="8" fill="#E7F0F7" stroke="#668DB0"/>
   <text x="52" y="1877" class="heading">Code lifecycle</text>
-  <text x="52" y="1904" style="font-size:10px" class="note">In use: shortlink_id joins to short_urls;</text>
+  <text x="52" y="1904" style="font-size:10px" class="note">In use: short_url_id joins to short_urls;</text>
   <text x="52" y="1925" style="font-size:10px" class="note">retired_at is NULL.</text>
-  <text x="52" y="1946" style="font-size:10px" class="note">Retired: shortlink_id is NULL;</text>
+  <text x="52" y="1946" style="font-size:10px" class="note">Retired: short_url_id is NULL;</text>
   <text x="52" y="1967" style="font-size:10px" class="note">retired_at has a date; code stays reserved.</text>
   <g id="qrcodes" role="group" aria-label="qrcodes">
   <rect x="440" y="1035" width="350" height="493" rx="8" fill="white" stroke="#668DB0"/>
@@ -442,7 +442,7 @@
   <text x="1022" y="1753" class="">BIGSERIAL</text>
   <text x="1154" y="1753" class="key" text-anchor="middle">PK</text>
   <path class="rule" d="M445 1761 H1190"/>
-  <text x="457" y="1778" class=""><title>REFERENCES short_urls(shortlink_id) ON DELETE CASCADE</title>shortlink_id</text>
+  <text x="457" y="1778" class=""><title>REFERENCES short_urls(short_url_id) ON DELETE CASCADE</title>short_url_id</text>
   <text x="1022" y="1778" class="">INTEGER</text>
   <text x="1154" y="1778" class="key" text-anchor="middle">FK</text>
   <path class="rule" d="M445 1786 H1190"/>
@@ -643,7 +643,7 @@
   <text x="2222" y="1828" class="">TEXT</text>
   <text x="2354" y="1828" class="key" text-anchor="middle"></text>
   <path class="rule" d="M2040 1836 H2390"/>
-  <text x="2052" y="1853"><title>REFERENCES short_urls ON DELETE SET NULL</title>shortlink_id</text>
+  <text x="2052" y="1853"><title>REFERENCES short_urls ON DELETE SET NULL</title>short_url_id</text>
   <text x="2222" y="1853">INTEGER</text>
   <text x="2354" y="1853" class="key" text-anchor="middle">FK</text>
   <path class="rule" d="M2040 1861 H2390"/>

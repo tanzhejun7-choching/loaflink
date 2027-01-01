@@ -29,6 +29,6 @@ app.include_router(barcode.public_router)
 app.include_router(analytics.router)
 app.include_router(bulkupload.router)
 
-# The short-link public route accepts any path, so register it last.
+# The short-url public route accepts any path, so register it last.
 # This keeps it from intercepting Analytics and the more specific QR-code/barcode routes.
 app.include_router(shorturl.public_router)

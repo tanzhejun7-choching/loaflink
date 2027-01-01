@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1490" role="img" aria-labelledby="title description">
   <title id="title">LoafLink entity relationship diagram</title>
-  <desc id="description">Twelve PostgreSQL tables. Resource rows track single or batch creation. Bulk rows reference their output resources. Short links are shared through short_url_users.</desc>
+  <desc id="description">Twelve PostgreSQL tables. Resource rows track single or batch creation. Bulk rows reference their output resources. Short URLs are shared through short_url_users.</desc>
   <style>
     text { fill: #182E40; font: 15px ui-monospace, Menlo, Consolas, monospace }
     .title { fill: white; font: bold 19px system-ui, sans-serif }
@@ -47,8 +47,8 @@
   <text x="711" y="203" text-anchor="start" class="cardinality">1</text>
   <text x="1051" y="326" text-anchor="start" class="cardinality">0..*</text>
   <path class="edge" d="M180 576 V640 H520 V690"/>
-  <text x="332" y="595" text-anchor="middle" class="edge-label">short_urls.shortlink_id =</text>
-  <text x="332" y="614" text-anchor="middle" class="edge-label">analytics.shortlink_id</text>
+  <text x="332" y="595" text-anchor="middle" class="edge-label">short_urls.short_url_id =</text>
+  <text x="332" y="614" text-anchor="middle" class="edge-label">analytics.short_url_id</text>
   <text x="170" y="596" text-anchor="end" class="cardinality">0..1</text>
   <text x="477" y="677" text-anchor="start" class="cardinality">0..*</text>
   <path class="edge" d="M610 550 V690"/>
@@ -94,7 +94,7 @@
   <text x="179" y="386" text-anchor="start" class="heading">Data type</text>
   <text x="295" y="386" text-anchor="start" class="heading">Key</text>
   <path class="rule" d="M25 394 H335"/>
-  <text x="37" y="412" text-anchor="start" class="">shortlink_id</text>
+  <text x="37" y="412" text-anchor="start" class="">short_url_id</text>
   <text x="179" y="412" text-anchor="start" class="">SERIAL</text>
   <text x="295" y="412" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M25 420 H335"/>
@@ -109,7 +109,7 @@
   <text x="179" y="490">TEXT</text>
   <text x="295" y="490" class="key"><title>Partial unique index on non-null codes</title>UK*</text>
   <path class="rule" d="M25 498 H335"/>
-  <text x="37" y="516"><title>Saved absolute URL, e.g. https://loaflinks.ca/about-us</title>short_link</text>
+  <text x="37" y="516"><title>Saved absolute URL, e.g. https://loaflinks.ca/about-us</title>short_url</text>
   <text x="179" y="516">TEXT</text>
   <path class="rule" d="M25 524 H335"/>
   <text x="37" y="542">is_active</text>
@@ -130,7 +130,7 @@
   <text x="179" y="262">INTEGER</text>
   <text x="295" y="262" class="key">PK/FK</text>
   <path class="rule" d="M25 270 H335"/>
-  <text x="37" y="288">shortlink_id</text>
+  <text x="37" y="288">short_url_id</text>
   <text x="179" y="288">INTEGER</text>
   <text x="295" y="288" class="key">PK/FK</text>
   <rect x="455" y="340" width="310" height="210" rx="8" fill="white" stroke="#668DB0"/>
@@ -208,7 +208,7 @@
   <text x="609" y="762" text-anchor="start" class="">BIGSERIAL</text>
   <text x="725" y="762" text-anchor="start" class="key">PK</text>
   <path class="rule" d="M455 770 H765"/>
-  <text x="467" y="788" text-anchor="start" class="">shortlink_id</text>
+  <text x="467" y="788" text-anchor="start" class="">short_url_id</text>
   <text x="609" y="788" text-anchor="start" class="">INTEGER</text>
   <text x="725" y="788" text-anchor="start" class="key">FK</text>
   <path class="rule" d="M455 796 H765"/>
@@ -286,8 +286,8 @@
   <text x="1359" y="892" text-anchor="start" class="muted">...</text>
   <text x="1475" y="892" text-anchor="start" class="muted">...</text>
   <path class="edge" d="M165 1050 V1020 H12 V407 H25"/>
-  <text x="164" y="966" text-anchor="middle" class="edge-label">short_urls.shortlink_id =</text>
-  <text x="164" y="985" text-anchor="middle" class="edge-label">short_code_registry.shortlink_id</text>
+  <text x="164" y="966" text-anchor="middle" class="edge-label">short_urls.short_url_id =</text>
+  <text x="164" y="985" text-anchor="middle" class="edge-label">short_code_registry.short_url_id</text>
   <text x="24" y="1009" class="cardinality">0..1</text>
   <text x="177" y="1039" class="cardinality">0..*</text>
   <path class="edge" d="M610 24 V12 H1527 V930 H465 V1050 M1365 930 V1050"/>
@@ -306,7 +306,7 @@
   <text x="171" y="1096" class="heading">Data type</text>
   <text x="267" y="1096" class="heading">Key</text>
   <path class="rule" d="M25 1104 H305"/>
-  <text x="37" y="1122" class="">shortlink_id</text>
+  <text x="37" y="1122" class="">short_url_id</text>
   <text x="171" y="1122" class="">INTEGER</text>
   <text x="267" y="1122" class="key">FK</text>
   <path class="rule" d="M25 1130 H305"/>
@@ -319,8 +319,8 @@
   <text x="267" y="1174" class="muted">...</text>
   <rect x="25" y="1210" width="620" height="94" rx="8" fill="#E7F0F7" stroke="#668DB0"/>
   <text x="42" y="1238" class="heading">Code lifecycle</text>
-  <text x="42" y="1262" style="font-size:13px">In use: shortlink_id joins to short_urls; retired_at is NULL.</text>
-  <text x="42" y="1284" style="font-size:13px">Retired: shortlink_id is NULL; retired_at is set; code stays reserved.</text>
+  <text x="42" y="1262" style="font-size:13px">In use: short_url_id joins to short_urls; retired_at is NULL.</text>
+  <text x="42" y="1284" style="font-size:13px">Retired: short_url_id is NULL; retired_at is set; code stays reserved.</text>
   <rect x="1210" y="1320" width="310" height="158" rx="8" fill="white" stroke="#668DB0"/>
   <path d="M1218 1320 H1512 Q1520 1320 1520 1328 V1348 H1210 V1328 Q1210 1320 1218 1320Z" fill="#2F6496"/>
   <text x="1365.0" y="1340" text-anchor="middle" class="title">bulk_upload_rows</text>

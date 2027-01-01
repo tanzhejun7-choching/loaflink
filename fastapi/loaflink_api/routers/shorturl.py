@@ -15,13 +15,13 @@ from .auth import db_dependency, user_dependency
 from ..models import Analytics, ShortCodeRegistry, ShortUrls, ShortUrlUsers
 
 
-# Canonical public host used for shareable short links when no custom domain is set.
-DEFAULT_SHORT_LINK_ORIGIN = "https://loaflinks.ca"
+# Canonical public host used for shareable short URLs when no custom domain is set.
+DEFAULT_SHORT_URL_ORIGIN = "https://loaflinks.ca"
 
 
 router = APIRouter(
-    prefix="/short-links",
-    tags=["Short Links"]
+    prefix="/short-urls",
+    tags=["Short URLs"]
 )
 
 
@@ -38,7 +38,7 @@ class CopyFormat(str, Enum):
     link = "link"
     title_link = "title-link"
 
-class ShortlinkCreate(BaseModel):
+class ShortUrlCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     original_url: str = Field(examples=["https://example.com/about"])
@@ -93,7 +93,7 @@ class ShortlinkCreate(BaseModel):
         return self
 
 
-def build_short_link(public_code: str, domain: str | None) -> str:
+def build_short_url(public_code: str, domain: str | None) -> str:
     """Build a directly usable URL from the saved public code."""
     code_path = quote(normalize_short_code(public_code), safe="/-._~")
     if domain:
@@ -106,7 +106,7 @@ def build_short_link(public_code: str, domain: str | None) -> str:
         if clean_domain:
             return f"https://{clean_domain}/{code_path}"
 
-    return f"{DEFAULT_SHORT_LINK_ORIGIN}/{code_path}"
+    return f"{DEFAULT_SHORT_URL_ORIGIN}/{code_path}"
 
 
 def normalize_short_code(short_code: str) -> str:
@@ -114,11 +114,11 @@ def normalize_short_code(short_code: str) -> str:
     return short_code.strip("/").removeprefix("loaflink/")
 
 
-class ShortlinkResponse(ShortlinkCreate):
+class ShortUrlResponse(ShortUrlCreate):
     model_config = ConfigDict(from_attributes=True)
 
-    shortlink_id: int = Field(examples=[42])
-    short_link: str = Field(examples=["https://loaflinks.ca/ab12cd3"])
+    short_url_id: int = Field(examples=[42])
+    short_url: str = Field(examples=["https://loaflinks.ca/ab12cd3"])
     short_code: str = Field(examples=["ab12cd3"])
     created_at: datetime.datetime = Field(examples=["2026-01-01T12:00:00Z"])
     created_by_user_id: int | None = Field(examples=[1])
@@ -131,17 +131,17 @@ class ShortlinkResponse(ShortlinkCreate):
 # --------------------------------------
 # Create a short URL
 # --------------------------------------
-@router.post("/create", response_model=ShortlinkResponse,status_code=status.HTTP_201_CREATED)
+@router.post("/create", response_model=ShortUrlResponse,status_code=status.HTTP_201_CREATED)
 async def create_short_url(user: user_dependency,
                        db:db_dependency,
-                       request:ShortlinkCreate):
+                       request:ShortUrlCreate):
     return await create_short_url_with_source(user, db, request, "single")
 
 
 async def create_short_url_with_source(
     user: user_dependency,
     db: db_dependency,
-    request: ShortlinkCreate,
+    request: ShortUrlCreate,
     upload_type: str,
     return_created: bool = False,
 ):
@@ -192,7 +192,7 @@ async def create_short_url_with_source(
 
             # Keep only the code in storage; the public domain identifies the product.
             public_code = normalize_short_code(short_code)
-            short_link = build_short_link(
+            short_url = build_short_url(
                 public_code,
                 request.domain,
             )
@@ -200,7 +200,7 @@ async def create_short_url_with_source(
                 created_by_user_id=user.user_id,
                 original_url=request.original_url,
                 short_code=public_code,
-                short_link=short_link,
+                short_url=short_url,
                 domain=request.domain,
                 path_style=request.path_style.value,
                 custom_path=request.custom_path.strip() if request.custom_path else None,
@@ -211,31 +211,31 @@ async def create_short_url_with_source(
             db.add(link)
             # Flush assigns the record ID and can raise on a code already in use.
             db.flush()
-            db.add(ShortCodeRegistry(short_code=public_code, shortlink_id=link.shortlink_id))
+            db.add(ShortCodeRegistry(short_code=public_code, short_url_id=link.short_url_id))
         else:
             # Reuse the current public ending belonging to the shared link record.
             short_code = db.execute(
                 select(ShortCodeRegistry.short_code).where(
-                    ShortCodeRegistry.shortlink_id == link.shortlink_id,
+                    ShortCodeRegistry.short_url_id == link.short_url_id,
                     ShortCodeRegistry.retired_at.is_(None),
                 )
             ).scalar_one_or_none()
             if short_code is None:
-                raise HTTPException(status_code=409, detail="This short link has no active code")
+                raise HTTPException(status_code=409, detail="This short URL has no active code")
             if link.short_code != short_code:
                 link.short_code = short_code
 
         # Rebuild from the canonical code so reused records also return a complete URL.
         public_code = normalize_short_code(link.short_code or short_code)
-        link.short_link = build_short_link(
+        link.short_url = build_short_url(
             public_code,
             link.domain,
         )
 
         # ADDED: Track this caller's saved link separately from the shared short_urls row.
         # The composite key prevents duplicates; the database fills created_at on insert.
-        if db.get(ShortUrlUsers, (user.user_id, link.shortlink_id)) is None:
-            db.add(ShortUrlUsers(user_id=user.user_id, shortlink_id=link.shortlink_id))
+        if db.get(ShortUrlUsers, (user.user_id, link.short_url_id)) is None:
+            db.add(ShortUrlUsers(user_id=user.user_id, short_url_id=link.short_url_id))
 
         db.commit()
     except IntegrityError:
@@ -251,98 +251,98 @@ async def create_short_url_with_source(
     # represented separately by the short_url_users association row.
     response_data = {
         field_name: getattr(link, field_name)
-        for field_name in ShortlinkResponse.model_fields
+        for field_name in ShortUrlResponse.model_fields
         if hasattr(link, field_name)
     }
     response_data.update(short_code=normalize_short_code(link.short_code or short_code))
-    result = ShortlinkResponse.model_validate(response_data)
+    result = ShortUrlResponse.model_validate(response_data)
     return (result, created) if return_created else result
 
 # ----------------------------------------------
-# Get all short links saved by the current user
+# Get all short URLs saved by the current user
 # ----------------------------------------------
 
-class ShortlinkDetail(ShortlinkResponse):
+class ShortUrlDetail(ShortUrlResponse):
     title: str | None = Field(default=None, max_length=80, examples=["About Us"])
     clicks: int = Field(ge=0, examples=[0])
     is_active: bool = Field(examples=[True])
     expires_at: datetime.datetime | None = Field(examples=[None])
 
 
-class ShortlinkListResponse(BaseModel):
+class ShortUrlListResponse(BaseModel):
     page: int = Field(examples=[1])
     limit: int = Field(examples=[20])
     total: int = Field(examples=[1])
-    items: list[ShortlinkDetail]
+    items: list[ShortUrlDetail]
 
 
 @router.get(
     "/all/detail",
     status_code=status.HTTP_200_OK,
-    response_model=ShortlinkListResponse,
+    response_model=ShortUrlListResponse,
 )
-def get_all_shortlinks(
+def get_all_short_urls(
     user: user_dependency,
     db: db_dependency,
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
-) -> ShortlinkListResponse:
+) -> ShortUrlListResponse:
 
     click_counts = (
         select(
-            Analytics.shortlink_id.label("shortlink_id"),
+            Analytics.short_url_id.label("short_url_id"),
             func.count(Analytics.event_id).label("clicks"),
         )
         .where(Analytics.event_type == "click")
-        .group_by(Analytics.shortlink_id)
+        .group_by(Analytics.short_url_id)
         .subquery()
     )
     total = db.scalar(
-        select(func.count(ShortUrls.shortlink_id))
-        .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
+        select(func.count(ShortUrls.short_url_id))
+        .join(ShortUrlUsers, ShortUrlUsers.short_url_id == ShortUrls.short_url_id)
         .where(ShortUrlUsers.user_id == user.user_id)
     ) or 0
 
     rows = db.execute(
         select(ShortUrls, func.coalesce(click_counts.c.clicks, 0))
-        .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
-        .outerjoin(click_counts, click_counts.c.shortlink_id == ShortUrls.shortlink_id)
+        .join(ShortUrlUsers, ShortUrlUsers.short_url_id == ShortUrls.short_url_id)
+        .outerjoin(click_counts, click_counts.c.short_url_id == ShortUrls.short_url_id)
         .where(ShortUrlUsers.user_id == user.user_id)
-        .order_by(ShortUrls.created_at.desc(), ShortUrls.shortlink_id.desc())
+        .order_by(ShortUrls.created_at.desc(), ShortUrls.short_url_id.desc())
         .offset((page - 1) * limit)
         .limit(limit)
     ).all()
 
     # Fetch fallback codes in one query for legacy links missing short_urls.short_code.
-    shortlink_ids = [link.shortlink_id for link, _ in rows]
+    short_url_ids = [link.short_url_id for link, _ in rows]
     registry_codes = db.execute(
-        select(ShortCodeRegistry.shortlink_id, ShortCodeRegistry.short_code).where(
-            ShortCodeRegistry.shortlink_id.in_(shortlink_ids),
+        select(ShortCodeRegistry.short_url_id, ShortCodeRegistry.short_code).where(
+            ShortCodeRegistry.short_url_id.in_(short_url_ids),
             ShortCodeRegistry.retired_at.is_(None),
         )
     ).all()
-    codes_by_link_id = {shortlink_id: code for shortlink_id, code in registry_codes}
+    codes_by_link_id = {short_url_id: code for short_url_id, code in registry_codes}
 
     response_items = []
     for link, clicks in rows:
         # Prefer the saved field and use the registry for legacy records only.
-        short_code = link.short_code or codes_by_link_id.get(link.shortlink_id)
-        if not short_code or not link.short_link:
+        short_code = link.short_code or codes_by_link_id.get(link.short_url_id)
+        if not short_code or not link.short_url:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Short link {link.shortlink_id} is missing its public code or URL",
+                detail=f"Short URL {link.short_url_id} is missing its public code or URL",
             )
         short_code = normalize_short_code(short_code)
 
         # Validate ORM fields, then add the count and other detail-only fields.
-        response_data = ShortlinkCreate.model_validate(
+        response_data = ShortUrlCreate.model_validate(
             link,
             from_attributes=True,
         ).model_dump()
         response_data.update(
-            shortlink_id=link.shortlink_id,
+            short_url_id=link.short_url_id,
             # Return the canonical absolute URL even for rows saved before this change.
-            short_link=build_short_link(short_code, link.domain),
+            short_url=build_short_url(short_code, link.domain),
             short_code=short_code,
             created_at=link.created_at,
             created_by_user_id=link.created_by_user_id,
@@ -350,9 +350,9 @@ def get_all_shortlinks(
             is_active=link.is_active,
             expires_at=link.expires_at,
         )
-        response_items.append(ShortlinkDetail(**response_data))
+        response_items.append(ShortUrlDetail(**response_data))
 
-    return ShortlinkListResponse(
+    return ShortUrlListResponse(
         page=page,
         limit=limit,
         total=total,
@@ -362,51 +362,51 @@ def get_all_shortlinks(
 # --------------------------------------
 # Get a short URL
 # --------------------------------------
-@router.get("/{shortlink_id}/detail", response_model=ShortlinkDetail)
+@router.get("/{short_url_id}/detail", response_model=ShortUrlDetail)
 def get_short_url(
     user: user_dependency,
     db: db_dependency,
-    shortlink_id: int = Path(..., ge=1),
+    short_url_id: int = Path(..., ge=1),
 ):
-    """Read a saved short link without following it or recording a click."""
+    """Read a saved short URL without following it or recording a click."""
     # Both the creator and users who reused the link have an association row.
     link = db.execute(
         select(ShortUrls)
-        .join(ShortUrlUsers, ShortUrlUsers.shortlink_id == ShortUrls.shortlink_id)
+        .join(ShortUrlUsers, ShortUrlUsers.short_url_id == ShortUrls.short_url_id)
         .where(
-            ShortUrls.shortlink_id == shortlink_id,
+            ShortUrls.short_url_id == short_url_id,
             ShortUrlUsers.user_id == user.user_id,
         )
     ).scalar_one_or_none()
     if link is None:
-        raise HTTPException(status_code=404, detail="Short link not found")
+        raise HTTPException(status_code=404, detail="Short URL not found")
 
     # Older rows may keep the former product-name prefix in their stored code.
     short_code = link.short_code
     if not short_code:
         short_code = db.scalar(
             select(ShortCodeRegistry.short_code).where(
-                ShortCodeRegistry.shortlink_id == shortlink_id,
+                ShortCodeRegistry.short_url_id == short_url_id,
                 ShortCodeRegistry.retired_at.is_(None),
             )
         )
-    if not short_code or not link.short_link:
-        raise HTTPException(status_code=409, detail="Short link is missing its public code or URL")
+    if not short_code or not link.short_url:
+        raise HTTPException(status_code=409, detail="Short URL is missing its public code or URL")
     short_code = normalize_short_code(short_code)
 
     # Clicks belong to the shared link across all associated accounts.
     clicks = db.scalar(
         select(func.count(Analytics.event_id)).where(
-            Analytics.shortlink_id == shortlink_id,
+            Analytics.short_url_id == short_url_id,
             Analytics.event_type == "click",
         )
     )
     # Convert the SQLAlchemy object to validated response fields, then add GET-only data.
-    response_data = ShortlinkCreate.model_validate(link, from_attributes=True).model_dump()
+    response_data = ShortUrlCreate.model_validate(link, from_attributes=True).model_dump()
     response_data.update(
-        shortlink_id=link.shortlink_id,
+        short_url_id=link.short_url_id,
         # Return the canonical absolute URL even for rows saved before this change.
-        short_link=build_short_link(short_code, link.domain),
+        short_url=build_short_url(short_code, link.domain),
         short_code=short_code,
         created_at=link.created_at,
         created_by_user_id=link.created_by_user_id,
@@ -414,22 +414,22 @@ def get_short_url(
         is_active=link.is_active,
         expires_at=link.expires_at,
     )
-    return ShortlinkDetail(**response_data)
+    return ShortUrlDetail(**response_data)
 
 # --------------------------------------
-# Redirect from a short link
+# Redirect from a short URL
 # --------------------------------------
 
 public_router = APIRouter(tags=["Redirect"])
 
 @public_router.get("/{short_code:path}")
-async def redirect_short_link(short_code: str, request: Request, db: db_dependency):
+async def redirect_short_url(short_code: str, request: Request, db: db_dependency):
     """Record a successful click and redirect to the saved destination."""
     # The path parameter is only the public code, such as "vq52d9b".
     full_short_code = short_code.strip("/")
     link = db.execute(
         select(ShortUrls)
-        .join(ShortCodeRegistry, ShortCodeRegistry.shortlink_id == ShortUrls.shortlink_id)
+        .join(ShortCodeRegistry, ShortCodeRegistry.short_url_id == ShortUrls.short_url_id)
         .where(
             ShortCodeRegistry.short_code == full_short_code,
             ShortCodeRegistry.retired_at.is_(None),
@@ -440,7 +440,7 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
     if link is None:
         link = db.execute(
             select(ShortUrls)
-            .join(ShortCodeRegistry, ShortCodeRegistry.shortlink_id == ShortUrls.shortlink_id)
+            .join(ShortCodeRegistry, ShortCodeRegistry.short_url_id == ShortUrls.short_url_id)
             .where(
                 ShortCodeRegistry.short_code == f"loaflink/{full_short_code}",
                 ShortCodeRegistry.retired_at.is_(None),
@@ -448,16 +448,16 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
         ).scalar_one_or_none()
 
     if link is None:
-        raise HTTPException(status_code=404, detail="Short link not found")
+        raise HTTPException(status_code=404, detail="Short URL not found")
 
     now = datetime.datetime.now(datetime.timezone.utc)
     if not link.is_active or (link.expires_at is not None and link.expires_at <= now):
-        raise HTTPException(status_code=410, detail="Short link is no longer active")
+        raise HTTPException(status_code=410, detail="Short URL is no longer active")
 
     # Save the click before redirecting so analytics are recorded reliably.
     db.add(
         Analytics(
-            shortlink_id=link.shortlink_id,
+            short_url_id=link.short_url_id,
             event_type="click",
             referrer=request.headers.get("referer"),
             browser=request.headers.get("user-agent"),
@@ -469,47 +469,47 @@ async def redirect_short_link(short_code: str, request: Request, db: db_dependen
 
 
 # --------------------------------------
-# Delete a saved short link
+# Delete a saved short URL
 # --------------------------------------
 
-class ShortlinkDeleteResponse(BaseModel):
-    message: str = Field(examples=["Custom short link https://loaflinks.ca/menu was successfully deleted by creator user1."])
+class ShortUrlDeleteResponse(BaseModel):
+    message: str = Field(examples=["Custom short URL https://loaflinks.ca/menu was successfully deleted by creator user1."])
 
-@router.delete("/{shortlink_id}/delete", response_model=ShortlinkDeleteResponse, status_code=status.HTTP_200_OK)
-def delete_short_link(
+@router.delete("/{short_url_id}/delete", response_model=ShortUrlDeleteResponse, status_code=status.HTTP_200_OK)
+def delete_short_url(
     user: user_dependency,
     db: db_dependency,
-    shortlink_id: int = Path(
+    short_url_id: int = Path(
         ...,
         ge=1,
         description=(
-            "Only the creator can delete a custom short link. "
-            "Automatically generated short links cannot be deleted."
+            "Only the creator can delete a custom short URL. "
+            "Automatically generated short URLs cannot be deleted."
         ),
     ),
-) -> ShortlinkDeleteResponse:
-    """Delete a custom short link created by the signed-in user."""
+) -> ShortUrlDeleteResponse:
+    """Delete a custom short URL created by the signed-in user."""
     # Require both custom style and original ownership for deletion.
-    shortlink = db.execute(
+    short_url = db.execute(
         select(ShortUrls)
         .where(
-            ShortUrls.shortlink_id == shortlink_id,
+            ShortUrls.short_url_id == short_url_id,
             ShortUrls.created_by_user_id == user.user_id,
             ShortUrls.path_style == PathStyle.custom.value,
         )
         .with_for_update()
     ).scalar_one_or_none()
-    if shortlink is None:
-        # Do not reveal whether another user's short link exists.
+    if short_url is None:
+        # Do not reveal whether another user's short URL exists.
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Custom short link not found or not deletable by this user.",
+            detail="Custom short URL not found or not deletable by this user.",
         )
 
     # Retire the current code before deleting its link; the registry keeps it reserved.
     current_code = db.execute(
         select(ShortCodeRegistry).where(
-            ShortCodeRegistry.shortlink_id == shortlink_id,
+            ShortCodeRegistry.short_url_id == short_url_id,
             ShortCodeRegistry.retired_at.is_(None),
         )
     ).scalar_one_or_none()
@@ -517,12 +517,12 @@ def delete_short_link(
         current_code.retired_at = datetime.datetime.now(datetime.timezone.utc)
 
     # Database foreign-key actions remove account associations and click analytics.
-    db.delete(shortlink)
+    db.delete(short_url)
     db.commit()
 
-    return ShortlinkDeleteResponse(
+    return ShortUrlDeleteResponse(
         message=(
-            f"Custom short link {shortlink.short_link} was successfully deleted "
+            f"Custom short URL {short_url.short_url} was successfully deleted "
             f"by creator {user.username}."
         )
     )

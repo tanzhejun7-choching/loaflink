@@ -34,9 +34,9 @@ from .qrcode import (
 from .shorturl import (
     CopyFormat,
     PathStyle,
-    ShortlinkCreate,
+    ShortUrlCreate,
     create_short_url_with_source,
-    DEFAULT_SHORT_LINK_ORIGIN,
+    DEFAULT_SHORT_URL_ORIGIN,
 )
 from ..database import SessionLocal
 from ..models import BulkJobs, BulkUploadRows, Users
@@ -47,13 +47,13 @@ MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
 class OutputType(str, Enum):
-    short_links = "short-links"
+    short_urls = "short-urls"
     qr_codes = "qr-codes"
     barcodes = "barcodes"
 
 
 RESOURCE_MODELS = {
-    OutputType.short_links: ShortlinkCreate,
+    OutputType.short_urls: ShortUrlCreate,
     OutputType.qr_codes: QRcodeRequest,
     OutputType.barcodes: BarcodeRequest,
 }
@@ -200,10 +200,10 @@ def review_rows(rows: list[UploadedRow], model: type[BaseModel], defaults: dict)
 
 
 # --------------------------------------
-# Review a short-link file
+# Review a short-url file
 # --------------------------------------
-@router.post("/review/short-links", status_code=status.HTTP_200_OK)
-def review_short_links(
+@router.post("/review/short-urls", status_code=status.HTTP_200_OK)
+def review_short_urls(
     user: user_dependency,
     file: UploadFile = File(...),
     title: str | None = Form(None, max_length=64),
@@ -219,7 +219,7 @@ def review_short_links(
         "copy_format": copy_format,
         "domain": domain,
     }
-    return review_rows(read_file(file), ShortlinkCreate, defaults)
+    return review_rows(read_file(file), ShortUrlCreate, defaults)
 
 
 # --------------------------------------
@@ -273,14 +273,14 @@ def review_barcodes(
 # --------------------------------------
 # Submit a reviewed bulk job
 # --------------------------------------
-def find_existing_job(db, user_id: int, key: str, request_hash: str):
+def find_existing_job(db, user_id: int, key: str, request_hash: str, legacy_hash: str | None = None):
     job = db.execute(
         select(BulkJobs).where(
             BulkJobs.user_id == user_id,
             BulkJobs.idempotency_key == key,
         )
     ).scalar_one_or_none()
-    if job and job.request_hash != request_hash:
+    if job and job.request_hash not in (request_hash, legacy_hash):
         raise HTTPException(
             status_code=409,
             detail="Idempotency-Key was already used with a different request",
@@ -314,9 +314,16 @@ def create_bulk_job(
                 detail={"row": row.row, "field": field, "message": issue["msg"]},
             ) from exc
 
-    payload = json.dumps(request.model_dump(mode="json"), sort_keys=True)
+    request_data = request.model_dump(mode="json")
+    payload = json.dumps(request_data, sort_keys=True)
     request_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    job = find_existing_job(db, user.user_id, idempotency_key, request_hash)
+    # Jobs created before the rename used the old output type in their hash.
+    legacy_hash = None
+    if request.output_type == OutputType.short_urls:
+        legacy_data = {**request_data, "output_type": "short-links"}
+        legacy_payload = json.dumps(legacy_data, sort_keys=True)
+        legacy_hash = hashlib.sha256(legacy_payload.encode("utf-8")).hexdigest()
+    job = find_existing_job(db, user.user_id, idempotency_key, request_hash, legacy_hash)
 
     if job is None:
         job = BulkJobs(
@@ -336,7 +343,7 @@ def create_bulk_job(
             db.commit()
         except IntegrityError:
             db.rollback()
-            job = find_existing_job(db, user.user_id, idempotency_key, request_hash)
+            job = find_existing_job(db, user.user_id, idempotency_key, request_hash, legacy_hash)
             if job is None:
                 raise
 
@@ -376,11 +383,11 @@ def process_bulk_job(job_id: UUID) -> None:
                 )
 
                 # The creation function tells us whether it created or reused the item.
-                if job.output_type == OutputType.short_links.value:
+                if job.output_type == OutputType.short_urls.value:
                     result, created = asyncio.run(
                         create_short_url_with_source(user, db, request, "batch", return_created=True)
                     )
-                    resource_id = result.shortlink_id
+                    resource_id = result.short_url_id
                 elif job.output_type == OutputType.qr_codes.value:
                     result, created = create_qrcode_with_source(
                         request, user, db, "batch", return_created=True
@@ -394,8 +401,8 @@ def process_bulk_job(job_id: UUID) -> None:
 
                 row = db.get(BulkUploadRows, (job_id, row.row_number))
                 row.status = "created" if created else "reused"
-                if job.output_type == OutputType.short_links.value:
-                    row.shortlink_id = resource_id
+                if job.output_type == OutputType.short_urls.value:
+                    row.short_url_id = resource_id
                 elif job.output_type == OutputType.qr_codes.value:
                     row.qrcode_id = resource_id
                 else:
@@ -459,11 +466,11 @@ def get_bulk_job_progress(
 # --------------------------------------
 def get_output_url(row: BulkUploadRows) -> str | None:
     if row.short_url:
-        return row.short_url.short_link
+        return row.short_url.short_url
     if row.qrcode:
-        return f"{DEFAULT_SHORT_LINK_ORIGIN}{row.qrcode.qr_code_url}"
+        return f"{DEFAULT_SHORT_URL_ORIGIN}{row.qrcode.qr_code_url}"
     if row.barcode:
-        return f"{DEFAULT_SHORT_LINK_ORIGIN}{row.barcode.barcode_url}"
+        return f"{DEFAULT_SHORT_URL_ORIGIN}{row.barcode.barcode_url}"
     return None
 
 
@@ -502,7 +509,7 @@ def list_bulk_job_rows(
                 row=record.row_number,
                 values=record.row_input,
                 status=record.status,
-                output_item_id=record.shortlink_id or record.qrcode_id or record.barcode_id,
+                output_item_id=record.short_url_id or record.qrcode_id or record.barcode_id,
                 output_url=get_output_url(record),
                 error=record.error,
             )

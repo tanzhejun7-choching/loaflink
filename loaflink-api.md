@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes implemented routes and planned API work for the LoafLink UI. Account, user, short-link, QR-code, and barcode creation, detail, delete, and redirect routes are implemented. Analytics, Bulk Upload review, job submission, and in-process row processing are implemented; durable background workers, Integrations, and QR/barcode image rendering remain planned.
+This document describes implemented routes and planned API work for the LoafLink UI. Account, user, short-url, QR-code, and barcode creation, detail, delete, and redirect routes are implemented. Analytics, Bulk Upload review, job submission, and in-process row processing are implemented; durable background workers, Integrations, and QR/barcode image rendering remain planned.
 
 The [database schema](./loaflink-database-schema.md) describes the underlying tables.
 
@@ -11,9 +11,9 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 | Method   | Use in LoafLink                                                                    | Example                          |
 | -------- | ---------------------------------------------------------------------------------- | -------------------------------- |
 | `GET`    | Read data or open a public redirect                                                | `GET /api/users/my-profile`      |
-| `POST`   | Create a resource or submit an operation such as signing in or processing a batch  | `POST /short-links/create`      |
+| `POST`   | Create a resource or submit an operation such as signing in or processing a batch  | `POST /short-urls/create`      |
 | `PUT`    | Replace the complete writable representation of an existing resource              | `PUT /users/my-profile`          |
-| `DELETE` | Permanently delete an item or disconnect an integration                            | `DELETE /api/short-links/42/delete`     |
+| `DELETE` | Permanently delete an item or disconnect an integration                            | `DELETE /api/short-urls/42/delete`     |
 
 ### Request and Response Conventions
 
@@ -46,7 +46,7 @@ The [database schema](./loaflink-database-schema.md) describes the underlying ta
 
 **Example: `422 Unprocessable Entity`**
 
-If a short-link request contains an invalid `original_url`, the response identifies the field and tells the caller how to fix it.
+If a short-url request contains an invalid `original_url`, the response identifies the field and tells the caller how to fix it.
 
 ```json
 {
@@ -388,17 +388,17 @@ Send all eight fields in the table. Each field is required in the JSON object an
 
 ---
 
-### 3. Short Links
+### 3. Short URLs
 
-#### 3.1. Create or reuse a short link
+#### 3.1. Create or reuse a short URL
 
-**Purpose** — Create a short link or associate an existing matching link with the signed-in account.
+**Purpose** — Create a short URL or associate an existing matching link with the signed-in account.
 
-**Endpoint** — `/short-links/create`
+**Endpoint** — `/short-urls/create`
 
 **Method** — `POST`
 
-**Authentication** — LoafLink account access token. App access through `short_links:create` is planned.
+**Authentication** — LoafLink account access token. App access through `short_urls:create` is planned.
 
 **Request body**
 
@@ -429,7 +429,7 @@ Reject unknown fields. A request containing only `original_url` uses automatic m
 **How LoafLink creates the link**
 
 1. Trim the destination and look for an active link. Automatic links match by exact destination and automatic style across all accounts. Other styles also require the same domain, style, custom path, title and copy format.
-2. For a new link, choose the code ending and save only that value in both `short_urls.short_code` and `short_code_registry.short_code`. Build `short_urls.short_link` as an absolute URL on `https://loaflinks.ca`, or on the supplied custom domain.
+2. For a new link, choose the code ending and save only that value in both `short_urls.short_code` and `short_code_registry.short_code`. Build `short_urls.short_url` as an absolute URL on `https://loaflinks.ca`, or on the supplied custom domain.
 3. For both creation and reuse, ensure the caller has a row in `short_url_users`. Accounts that share a link also share its click history.
 
 | Path style | How to choose the ending |
@@ -457,11 +457,11 @@ The current route uses the submitted title. The following rules apply to a futur
 
 ```json
 {
-  "shortlink_id": 42,
+  "short_url_id": 42,
   "upload_type": "single",
   "created_by_user_id": 3,
   "original_url": "https://example.com/about",
-  "short_link": "https://loaflinks.ca/about-us",
+  "short_url": "https://loaflinks.ca/about-us",
   "short_code": "about-us",
   "domain": null,
   "title": "About Us",
@@ -478,16 +478,16 @@ The current route uses the submitted title. The following rules apply to a futur
 - `409` if the reused link has no current code, or if the requested short code or link configuration is already in use.
 - `422` for missing or invalid fields, or incompatible options.
 
-**Short Link Creation Notes**
+**Short URL Creation Notes**
 
-- Without a custom domain, `short_link` uses the canonical public origin, `https://loaflinks.ca`, regardless of which host sent the API request. With `domain = "go.example.com"`, it is `https://go.example.com/about-us`. New codes contain only the ending; older URLs with `/loaflink/` remain supported for compatibility.
-- Short-link settings are not updated in place. To use different settings, create a separate short link; a different available custom ending can point to the same destination.
+- Without a custom domain, `short_url` uses the canonical public origin, `https://loaflinks.ca`, regardless of which host sent the API request. With `domain = "go.example.com"`, it is `https://go.example.com/about-us`. New codes contain only the ending; older URLs with `/loaflink/` remain supported for compatibility.
+- Short-URL settings are not updated in place. To use different settings, create a separate short URL; a different available custom ending can point to the same destination.
 
-**Read a saved short link**
+**Read a saved short URL**
 
-Use the `shortlink_id` from the creation response with authenticated `GET /short-links/{shortlink_id}/detail`. For example, `GET /short-links/42/detail`. The response contains the saved settings and current click count. Reading a link does not record a click.
+Use the `short_url_id` from the creation response with authenticated `GET /short-urls/{short_url_id}/detail`. For example, `GET /short-urls/42/detail`. The response contains the saved settings and current click count. Reading a link does not record a click.
 
-#### 3.2. Redirect from a short link
+#### 3.2. Redirect from a short URL
 
 **Purpose** — Record a click and send the visitor to the saved destination.
 
@@ -515,44 +515,44 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 - The route accepts slashes in `short_code` and looks up the current reservation in `short_code_registry`. It also accepts older URLs that include the `/loaflink/` prefix.
 - Insert one analytics event for the successful redirect.
 
-#### 3.3. Delete a short link
+#### 3.3. Delete a short URL
 
-**Purpose** — Permanently delete a custom short link created by the signed-in user and its click history.
+**Purpose** — Permanently delete a custom short URL created by the signed-in user and its click history.
 
-**Endpoint** — `/short-links/{shortlink_id}/delete`
+**Endpoint** — `/short-urls/{short_url_id}/delete`
 
 **Method** — `DELETE`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Path parameter** — Enter only the positive `shortlink_id` from the create or detail response. For example, `DELETE /short-links/42/delete`. Only the original creator can delete a custom link; automatically generated links cannot be deleted.
+**Path parameter** — Enter only the positive `short_url_id` from the create or detail response. For example, `DELETE /short-urls/42/delete`. Only the original creator can delete a custom link; automatically generated links cannot be deleted.
 
 **Response** — `200 OK` with a confirmation message.
 
 ```json
 {
-  "message": "Custom short link 42 was successfully deleted by creator 3."
+  "message": "Custom short URL 42 was successfully deleted by creator 3."
 }
 ```
 
 **Errors**
 
 - `401` for invalid or expired credentials.
-- `404` with `Custom short link not found or not deletable by this user.` if the link is missing, is not custom, or belongs to another creator.
-- `422` for an invalid `shortlink_id`.
+- `404` with `Custom short URL not found or not deletable by this user.` if the link is missing, is not custom, or belongs to another creator.
+- `422` for an invalid `short_url_id`.
 
 **Delete Notes**
 
-- A custom short link can be shared by several accounts, but only its original creator can delete it. Deleting it removes the public redirect for every associated account and deletes its click analytics.
+- A custom short URL can be shared by several accounts, but only its original creator can delete it. Deleting it removes the public redirect for every associated account and deletes its click analytics.
 - The current short code is marked retired and remains reserved, so it cannot be assigned to another destination.
 
 ---
 
-#### List short link history
+#### List short URL history
 
-**Purpose** — Return the short links associated with the signed-in account.
+**Purpose** — Return the short URLs associated with the signed-in account.
 
-**Endpoint** — `/short-links/all/detail`
+**Endpoint** — `/short-urls/all/detail`
 
 **Method** — `GET`
 
@@ -576,11 +576,11 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
   "total": 1,
   "items": [
     {
-      "shortlink_id": 42,
+      "short_url_id": 42,
       "upload_type": "single",
       "created_by_user_id": 3,
       "original_url": "https://example.com/about",
-      "short_link": "https://loaflinks.ca/about-us",
+      "short_url": "https://loaflinks.ca/about-us",
       "short_code": "about-us",
       "domain": null,
       "title": "About Us",
@@ -604,7 +604,7 @@ Use the `shortlink_id` from the creation response with authenticated `GET /short
 **List Notes**
 
 - The response includes `page`, `limit`, `total`, and `items`.
-- Use `shortlink_id` as a tie-breaker when records have the same creation time.
+- Use `short_url_id` as a tie-breaker when records have the same creation time.
 
 ### 4. QR Code Endpoints
 
@@ -1121,7 +1121,7 @@ Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/T
   "start_date": "2026-11-28",
   "end_date": "2026-11-29",
   "timezone": "America/Toronto",
-  "total_short_links": 1,
+  "total_short_urls": 1,
   "total_qr_codes": 1,
   "total_barcodes": 1,
   "total_clicks": 7,
@@ -1141,9 +1141,9 @@ Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/T
       "barcode_scans": 1
     }
   ],
-  "top_short_links": [
+  "top_short_urls": [
     {
-      "shortlink_id": 42,
+      "short_url_id": 42,
       "original_url": "https://example.com/about",
       "title": "About Us",
       "clicks": 7
@@ -1176,23 +1176,23 @@ Example: `/analytics/summary/2026-11-28-to-2026-12-04`. Dates use the `America/T
 #### Reporting Notes
 
 - **Date range.** Interpret `start_date` and `end_date` as calendar dates in `America/Toronto`. Include events from the start of `start_date` up to, but excluding, the start of the day after `end_date`. Convert those local boundaries to UTC when comparing with stored event timestamps. The response reports `timezone: "America/Toronto"`.
-- **Resource counts.** `total_short_links`, `total_qr_codes`, and `total_barcodes` count currently owned resources, including inactive items, independently of the selected date range.
+- **Resource counts.** `total_short_urls`, `total_qr_codes`, and `total_barcodes` count currently owned resources, including inactive items, independently of the selected date range.
 - **Activity counts.** Clicks and scans count recorded redirect events for the selected period. The same visitor may generate multiple events. Outside Analytics reports, resource response fields `clicks` and `scans` show all-time totals derived from the event table. Image views and downloads are excluded. Daily series include every selected date, with zero counts on days without activity.
 - **Rankings and comparison.** Rank each resource type by its event count in the selected period. To compare periods, request the immediately preceding range with the same number of calendar days.
 - **Deactivation and deletion.** Deactivation preserves past events. Permanent deletion removes the item and its events from subsequent reports.
 - **Visitor breakdowns.** Group events by source, browser, and device when available. Group missing attributes separately as unknown.
 
-#### 6.2. Get short link analytics
+#### 6.2. Get short URL analytics
 
-**Purpose** — Inspect clicks and visitor breakdowns for one owned short link.
+**Purpose** — Inspect clicks and visitor breakdowns for one owned short URL.
 
-**Endpoint** — `/analytics/short-links/{shortlink_id}`
+**Endpoint** — `/analytics/short-urls/{short_url_id}`
 
 **Method** — `GET`
 
 **Authentication** — LoafLink account access token in the Authorization header.
 
-**Path parameter** — `shortlink_id` must be a positive internal integer ID for this resource type.
+**Path parameter** — `short_url_id` must be a positive internal integer ID for this resource type.
 
 **Query parameters and validation**
 
@@ -1209,7 +1209,7 @@ Omit both dates to use the seven calendar days ending today in `America/Toronto`
 
 ```json
 {
-  "shortlink_id": 42,
+  "short_url_id": 42,
   "title": "About Us",
   "original_url": "https://example.com/about",
   "start_date": "2026-11-28",
@@ -1413,11 +1413,11 @@ Each resource type has its own multipart endpoint. Every endpoint accepts its ow
 
 | Endpoint | Form fields |
 | --- | --- |
-| `POST /bulk/review/short-links` | `file`, `title`, `path_style`, `custom_path`, `copy_format`, `domain` |
+| `POST /bulk/review/short-urls` | `file`, `title`, `path_style`, `custom_path`, `copy_format`, `domain` |
 | `POST /bulk/review/qr-codes` | `file`, `title`, `pattern`, `corners`, `color`, `frame`, `caption` |
 | `POST /bulk/review/barcodes` | `file`, `title`, `height`, `color`, `frame`, `caption` |
 
-All three accept one CSV or XLSX file up to 10 MiB. The header row must contain `original_url`. Resource-specific columns may also be included in the file. Form settings are batch defaults; a nonblank row value overrides its default. Each endpoint uses the matching request rules and defaults from sections 3.1, 4.1, or 5.1. For example, short links use `path_style=automatic` and `copy_format=link` by default, while QR codes and barcodes use their own design settings.
+All three accept one CSV or XLSX file up to 10 MiB. The header row must contain `original_url`. Resource-specific columns may also be included in the file. Form settings are batch defaults; a nonblank row value overrides its default. Each endpoint uses the matching request rules and defaults from sections 3.1, 4.1, or 5.1. For example, short URLs use `path_style=automatic` and `copy_format=link` by default, while QR codes and barcodes use their own design settings.
 
 The response includes `total`, `ready`, `invalid`, and `rows`. Ready rows contain normalized `values`; invalid rows contain the field and validation message. Review does not create resources.
 
@@ -1439,7 +1439,7 @@ The response includes `total`, `ready`, `invalid`, and `rows`. Ready rows contai
 
 ```json
 {
-  "output_type": "short-links",
+  "output_type": "short-urls",
   "batch_defaults": {"path_style": "automatic"},
   "rows": [
     {"row": 2, "values": {"original_url": "https://example.com/about", "title": "About Us"}},
@@ -1457,7 +1457,7 @@ Rows must be nonempty, use unique positive source row numbers, and contain value
 - Schedule row processing after the job and input rows are committed. The processor uses the matching resource creation rules to find an existing resource or create one, then records `created`, `reused`, or `failed` plus the output ID/URL on the row.
 - Set job status to `completed` and `completed_at` after every row reaches a final status.
 
-The API stores normalized row inputs, not the original CSV/XLSX file. Each successful resource is stored in its Short Links, QR Codes, or Barcodes table. Reusing an idempotency key with the same request returns the existing job ID; using that key with a different request returns `409`.
+The API stores normalized row inputs, not the original CSV/XLSX file. Each successful resource is stored in its Short URLs, QR Codes, or Barcodes table. Reusing an idempotency key with the same request returns the existing job ID; using that key with a different request returns `409`.
 
 Resources first created through a single-resource create endpoint return `upload_type: "single"`. New resource rows created by the bulk worker return `upload_type: "batch"`. If processing reuses an existing resource, its saved `upload_type` is preserved. The resource create and detail responses include this field.
 
@@ -1494,7 +1494,7 @@ Resources first created through a single-resource create endpoint return `upload
 ```json
 {
   "job_id": "d7cf6d84-4f6b-4d91-bbc2-9456348fc746",
-  "output_type": "short-links",
+  "output_type": "short-urls",
   "status": "queued",
   "total": 2,
   "processed": 0,
@@ -1572,8 +1572,8 @@ Resources first created through a single-resource create endpoint return `upload
 **Batch processing notes**
 
 - A job has one `bulk_jobs` row and one `bulk_upload_rows` row per submitted input. Use `job_id` and `row` to match each result to the reviewed input.
-- Each successful row stores the matching short link, QR code, or barcode foreign key. The rows API returns it as `output_item_id` and reads the current `output_url` from the resource. QR and barcode scan paths use the public origin `https://loaflinks.ca`. If the resource is deleted, both result fields are null while the row status remains unchanged.
-- Store generated resources in their Short Links, QR Codes, or Barcodes tables. The resource creation function commits the resource before the worker saves its row result. One failed row does not roll back other rows.
+- Each successful row stores the matching short URL, QR code, or barcode foreign key. The rows API returns it as `output_item_id` and reads the current `output_url` from the resource. QR and barcode scan paths use the public origin `https://loaflinks.ca`. If the resource is deleted, both result fields are null while the row status remains unchanged.
+- Store generated resources in their Short URLs, QR Codes, or Barcodes tables. The resource creation function commits the resource before the worker saves its row result. One failed row does not roll back other rows.
 - To retry failures, submit only failed inputs as a new job with a new idempotency key.
 
 ---
@@ -1600,12 +1600,12 @@ Resources first created through a single-resource create endpoint return `upload
     {
       "app_key": "browser_extension",
       "name": "Browser extension",
-      "scopes": ["short_links:create", "qr_codes:create", "barcodes:create"]
+      "scopes": ["short_urls:create", "qr_codes:create", "barcodes:create"]
     },
     {
       "app_key": "zapier",
       "name": "Zapier",
-      "scopes": ["short_links:create", "qr_codes:create", "barcodes:create"]
+      "scopes": ["short_urls:create", "qr_codes:create", "barcodes:create"]
     }
   ]
 }
@@ -1633,7 +1633,7 @@ The catalog lists each app’s available scopes. A connected app can use the sub
     {
       "grant_id": 14,
       "app_key": "zapier",
-      "scopes": ["short_links:create", "qr_codes:create", "barcodes:create"],
+      "scopes": ["short_urls:create", "qr_codes:create", "barcodes:create"],
       "created_at": "2026-11-29T14:30:00Z",
       "revoked_at": null
     }
@@ -1664,7 +1664,7 @@ Return grants with `revoked_at = null`. Do not include token values or token dig
 | `client_id`                               | Registered application identifier                                                                                                                       |
 | `redirect_uri`                            | Exact registered callback URL                                                                                                                           |
 | `response_type`                           | `code`                                                                                                                                                  |
-| `scope`                                   | Space-separated scopes supported by the registered app: `short_links:create`, `qr_codes:create`, and `barcodes:create`. Request only the scopes needed. |
+| `scope`                                   | Space-separated scopes supported by the registered app: `short_urls:create`, `qr_codes:create`, and `barcodes:create`. Request only the scopes needed. |
 | `state`                                   | Value returned to the app to match the response to its request                                                                                          |
 | `code_challenge`, `code_challenge_method` | PKCE challenge and method for the browser extension                                                                                                     |
 
@@ -1718,7 +1718,7 @@ grant_type=refresh_token&client_id=zapier&refresh_token=example_app_refresh_toke
   "refresh_token": "example_app_refresh_token",
   "token_type": "Bearer",
   "expires_in": 3600,
-  "scope": "short_links:create qr_codes:create barcodes:create"
+  "scope": "short_urls:create qr_codes:create barcodes:create"
 }
 ```
 
