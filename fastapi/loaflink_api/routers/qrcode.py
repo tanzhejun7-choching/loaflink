@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Literal
 from sqlalchemy import func, or_, select
 
 from ..models import Analytics, QRcodes
@@ -61,11 +62,11 @@ class QRcodeRequest(BaseModel):
         max_length=80,
         examples=[None, "About page"],
     )
-    pattern: Pattern = Pattern.square
-    corners: Corners = Corners.square
-    color: Color = Color.brown
-    frame: Frame = Frame.none
-    caption: Caption = Caption.none
+    pattern: Pattern = Field(Pattern.square, examples=["square", "round", "dot"])
+    corners: Corners = Field(Corners.square, examples=["square", "round"])
+    color: Color = Field(Color.brown, examples=["#6b321d", "#007c70", "#c44412", "#175bc4", "#000000"])
+    frame: Frame = Field(Frame.none, examples=["none", "border"])
+    caption: Caption = Field(Caption.none, examples=["none", "text", "pill", "arrow"])
 
     @field_validator("original_url")
     @classmethod
@@ -87,17 +88,21 @@ class QRcodeRequest(BaseModel):
 class QRcodeResponse(QRcodeRequest):
     model_config = ConfigDict(from_attributes=True)
 
-    qrcode_id: int
-    user_id: int
+    qrcode_id: int = Field(examples=[57])
+    upload_type: Literal["single", "batch"] = Field(
+        examples=["single", "batch"],
+        description="How this resource was first created. Reused resources keep their original value.",
+    )
+    user_id: int = Field(examples=[1])
     qr_code_url: str = Field(
         description="Saved public scan path.",
         examples=["/q/qr123"],
     )
     tracking_code: str = Field(..., max_length=64, examples=["qr123"])
-    scans: int = Field(default=0, ge=0)
-    is_active: bool
-    expires_at: datetime | None = None
-    created_at: datetime
+    scans: int = Field(default=0, ge=0, examples=[0])
+    is_active: bool = Field(examples=[True])
+    expires_at: datetime | None = Field(default=None, examples=[None])
+    created_at: datetime = Field(examples=["2026-01-01T12:00:00Z"])
 
 
 class QRcodeDeleteResponse(BaseModel):
@@ -105,9 +110,9 @@ class QRcodeDeleteResponse(BaseModel):
 
 
 class QRcodeListResponse(BaseModel):
-    page: int
-    limit: int
-    total: int
+    page: int = Field(examples=[1])
+    limit: int = Field(examples=[20])
+    total: int = Field(examples=[1])
     items: list[QRcodeResponse]
 
 
@@ -124,6 +129,16 @@ def create_qrcode(
     user: user_dependency,
     db: db_dependency,
 ) -> QRcodeResponse:
+    return create_qrcode_with_source(request, user, db, "single")
+
+
+def create_qrcode_with_source(
+    request: QRcodeRequest,
+    user: user_dependency,
+    db: db_dependency,
+    upload_type: str,
+    return_created: bool = False,
+) -> QRcodeResponse | tuple[QRcodeResponse, bool]:
     """Create a QR code or reuse the user's identical active configuration."""
 
     title = request.title.strip() if request.title else None
@@ -150,7 +165,8 @@ def create_qrcode(
         .limit(1)
     ).scalar_one_or_none()
 
-    if qrcode is None:
+    created = qrcode is None
+    if created:
         # Retry if the randomly generated tracking code is already taken.
         alphabet = string.ascii_lowercase + string.digits
         for _ in range(10):
@@ -181,6 +197,7 @@ def create_qrcode(
             color=request.color.value,
             frame=request.frame.value,
             caption=request.caption.value,
+            upload_type=upload_type,
         )
         db.add(qrcode)
         db.commit()
@@ -197,7 +214,8 @@ def create_qrcode(
 
     response_data = QRcodeResponse.model_validate(qrcode).model_dump()
     response_data["scans"] = scans
-    return QRcodeResponse(**response_data)
+    result = QRcodeResponse(**response_data)
+    return (result, created) if return_created else result
 
 
 # --------------------------------------

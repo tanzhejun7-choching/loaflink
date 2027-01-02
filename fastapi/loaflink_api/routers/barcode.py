@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Literal
 
 import secrets
 import string
@@ -43,10 +44,10 @@ class BarcodeRequest(BaseModel):
         description="Absolute HTTP or HTTPS destination URL.",
         examples=["https://example.com/about"],
     )
-    title: str | None = Field(default=None, max_length=80)
-    height: Height = Height.standard
-    color: Color = Color.black
-    frame: Frame = Frame.none
+    title: str | None = Field(default=None, max_length=80, examples=["About page"])
+    height: Height = Field(Height.standard, examples=["short", "standard", "tall"])
+    color: Color = Field(Color.black, examples=["#6b321d", "#007c70", "#c44412", "#175bc4", "#000000"])
+    frame: Frame = Field(Frame.none, examples=["none", "border"])
     caption: str | None = Field(default=None, max_length=200, examples=["Scan for menu"])
 
     @field_validator("original_url")
@@ -72,19 +73,23 @@ class BarcodeRequest(BaseModel):
 class BarcodeResponse(BarcodeRequest):
     model_config = ConfigDict(from_attributes=True)
 
-    barcode_id: int = Field(gt=0)
-    user_id: int
+    barcode_id: int = Field(gt=0, examples=[68])
+    upload_type: Literal["single", "batch"] = Field(
+        examples=["single", "batch"],
+        description="How this resource was first created. Reused resources keep their original value.",
+    )
+    user_id: int = Field(examples=[1])
     tracking_code: str = Field(min_length=1, max_length=64, examples=["bar456"])
     barcode_url: str = Field(
         description="Saved public scan path, including the /b/ prefix.",
         examples=["/b/bar456"],
     )
-    barcode_image: str | None = None
-    scans: int = Field(default=0, ge=0)
-    is_active: bool
-    expires_at: datetime | None = None
-    created_at: datetime
-    updated_at: datetime
+    barcode_image: str | None = Field(default=None, examples=[None])
+    scans: int = Field(default=0, ge=0, examples=[0])
+    is_active: bool = Field(examples=[True])
+    expires_at: datetime | None = Field(default=None, examples=[None])
+    created_at: datetime = Field(examples=["2026-01-01T12:00:00Z"])
+    updated_at: datetime = Field(examples=["2026-01-01T12:00:00Z"])
 
 
 class BarcodeDeleteResponse(BaseModel):
@@ -92,9 +97,9 @@ class BarcodeDeleteResponse(BaseModel):
 
 
 class BarcodeListResponse(BaseModel):
-    page: int
-    limit: int
-    total: int
+    page: int = Field(examples=[1])
+    limit: int = Field(examples=[20])
+    total: int = Field(examples=[1])
     items: list[BarcodeResponse]
 
 
@@ -111,6 +116,16 @@ def create_barcode(
     user: user_dependency,
     db: db_dependency,
 ) -> BarcodeResponse:
+    return create_barcode_with_source(request, user, db, "single")
+
+
+def create_barcode_with_source(
+    request: BarcodeRequest,
+    user: user_dependency,
+    db: db_dependency,
+    upload_type: str,
+    return_created: bool = False,
+) -> BarcodeResponse | tuple[BarcodeResponse, bool]:
     title = request.title.strip() if request.title else None
 
     # Reuse the newest active, unexpired barcode with identical settings for this user.
@@ -134,7 +149,8 @@ def create_barcode(
         .limit(1)
     ).scalar_one_or_none()
 
-    if barcode is None:
+    created = barcode is None
+    if created:
         # Generate a globally unique seven-character code for the public scan path.
         alphabet = string.ascii_lowercase + string.digits
         for _ in range(10):
@@ -163,6 +179,7 @@ def create_barcode(
             color=request.color.value,
             frame=request.frame.value,
             caption=request.caption,
+            upload_type=upload_type,
         )
         db.add(barcode)
 
@@ -184,7 +201,8 @@ def create_barcode(
     # Read response fields from the saved SQLAlchemy row and add the analytics count.
     response_data = BarcodeResponse.model_validate(barcode).model_dump()
     response_data["scans"] = scans
-    return BarcodeResponse(**response_data)
+    result = BarcodeResponse(**response_data)
+    return (result, created) if return_created else result
 
 # --------------------------------------
 # Get all barcodes saved by the current user

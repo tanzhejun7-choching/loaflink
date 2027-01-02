@@ -24,7 +24,7 @@ class AnalyticsEventResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     event_id: int
-    shortlink_id: int | None
+    short_url_id: int | None
     qrcode_id: int | None
     barcode_id: int | None
     event_type: str
@@ -43,7 +43,7 @@ history_query = (
     select(Analytics)
     .outerjoin(
         ShortUrls,
-        Analytics.shortlink_id == ShortUrls.shortlink_id,
+        Analytics.short_url_id == ShortUrls.short_url_id,
     )
     .outerjoin(
         QRcodes,
@@ -124,14 +124,14 @@ async def get_summary_history(
     return summary_history
 
 # --------------------------------------------------------------------
-# Fetch click history for all short links created by the current user
+# Fetch click history for all short URLs created by the current user
 # --------------------------------------------------------------------
 @router.get(
     "/shorturl/{start_date}-to-{end_date}",
     status_code=status.HTTP_200_OK,
     response_model=list[AnalyticsEventResponse],
 )
-def get_shortlink_history(
+def get_short_url_history(
     user: user_dependency,
     db: db_dependency,
     start_date: date = Path(
@@ -164,7 +164,7 @@ def get_shortlink_history(
         tzinfo=REPORTING_TIMEZONE,
     ).astimezone(timezone.utc)
 
-    # Follow the short-link ownership rule used by the summary: all click
+    # Follow the short-url ownership rule used by the summary: all click
     # events for links created by this user, without a single-link ID.
     shorturl_history_query = history_query.where(
         Analytics.event_date >= start_at,

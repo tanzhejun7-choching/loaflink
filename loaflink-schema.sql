@@ -69,11 +69,11 @@ CREATE TABLE users (
 );
 
 CREATE TABLE short_urls (
-    shortlink_id SERIAL,
+    short_url_id SERIAL,
     created_by_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
     original_url TEXT NOT NULL,
     short_code TEXT,
-    short_link TEXT,
+    short_url TEXT,
     domain TEXT CONSTRAINT short_urls_domain_length_check
         CHECK (char_length(domain) <= 253),
     path_style TEXT NOT NULL DEFAULT 'automatic' CONSTRAINT short_urls_path_style_length_check
@@ -84,11 +84,13 @@ CREATE TABLE short_urls (
         CHECK (char_length(title) <= 80),
     copy_format TEXT NOT NULL DEFAULT 'link' CONSTRAINT short_urls_copy_format_length_check
         CHECK (char_length(copy_format) <= 20),
+    upload_type TEXT NOT NULL DEFAULT 'single' CONSTRAINT short_urls_upload_type_check
+        CHECK (upload_type IN ('single', 'batch')),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT short_urls_pkey PRIMARY KEY (shortlink_id),
+    CONSTRAINT short_urls_pkey PRIMARY KEY (short_url_id),
 
     CONSTRAINT short_urls_path_style_check CHECK (path_style IN ('automatic', 'title', 'destination', 'custom')),
     CONSTRAINT short_urls_custom_path_required_check CHECK (
@@ -101,17 +103,13 @@ CREATE TABLE short_urls (
 -- Deleting a short_urls row removes its account associations.
 CREATE TABLE short_url_users (
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    shortlink_id INTEGER NOT NULL REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT short_url_users_pkey PRIMARY KEY (user_id, shortlink_id)
+    short_url_id INTEGER NOT NULL REFERENCES short_urls(short_url_id) ON DELETE CASCADE,
+    CONSTRAINT short_url_users_pkey PRIMARY KEY (user_id, short_url_id)
 );
 
--- List each user's newest owned or reused short links.
-CREATE INDEX IF NOT EXISTS idx_short_url_users_user_date
-    ON short_url_users (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_short_url_users_link
-    ON short_url_users (shortlink_id, user_id);
--- Share one automatic short link globally for each exact saved destination.
+    ON short_url_users (short_url_id, user_id);
+-- Share one automatic short URL globally for each exact saved destination.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_short_auto_dest
     ON short_urls (original_url) WHERE path_style = 'automatic';
 -- Reuse an identical active customized configuration across accounts.
@@ -127,7 +125,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_custom_config
 
 -- Retain every assigned code. Deleting a link retires its code, then SET NULL preserves the reservation.
 CREATE TABLE short_code_registry (
-    shortlink_id INTEGER REFERENCES short_urls(shortlink_id) ON DELETE SET NULL,
+    short_url_id INTEGER REFERENCES short_urls(short_url_id) ON DELETE SET NULL,
     short_code TEXT,
     retired_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -135,7 +133,7 @@ CREATE TABLE short_code_registry (
     CONSTRAINT short_code_registry_length_check CHECK (
         char_length(short_code) BETWEEN 1 AND 64 AND BTRIM(short_code) <> ''
     ),
-    CONSTRAINT short_code_registry_current_link_check CHECK (retired_at IS NOT NULL OR shortlink_id IS NOT NULL)
+    CONSTRAINT short_code_registry_current_link_check CHECK (retired_at IS NOT NULL OR short_url_id IS NOT NULL)
 );
 
 -- Keep one current public code path on each short URL record.
@@ -144,10 +142,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_short_urls_short_code
 
 -- Allow one current public ending per link.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_short_code_registry_current
-    ON short_code_registry (shortlink_id) WHERE retired_at IS NULL;
+    ON short_code_registry (short_url_id) WHERE retired_at IS NULL;
 
 -- Find the short codes associated with a link.
-CREATE INDEX IF NOT EXISTS idx_short_code_registry_link ON short_code_registry (shortlink_id);
+CREATE INDEX IF NOT EXISTS idx_short_code_registry_link ON short_code_registry (short_url_id);
 
 CREATE TABLE qrcodes (
     qrcode_id SERIAL,
@@ -169,6 +167,8 @@ CREATE TABLE qrcodes (
         CHECK (char_length(frame) <= 20),
     caption TEXT NOT NULL DEFAULT 'none' CONSTRAINT qrcodes_caption_length_check
         CHECK (char_length(caption) <= 20),
+    upload_type TEXT NOT NULL DEFAULT 'single' CONSTRAINT qrcodes_upload_type_check
+        CHECK (upload_type IN ('single', 'batch')),
     qr_code_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -208,6 +208,8 @@ CREATE TABLE barcodes (
         CHECK (char_length(frame) <= 20),
     caption TEXT CONSTRAINT barcodes_caption_length_check
         CHECK (char_length(caption) <= 200),
+    upload_type TEXT NOT NULL DEFAULT 'single' CONSTRAINT barcodes_upload_type_check
+        CHECK (upload_type IN ('single', 'batch')),
     barcode_image TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
@@ -227,14 +229,14 @@ COMMENT ON COLUMN barcodes.barcode_url IS 'Public scan path including /b/, e.g. 
 CREATE INDEX IF NOT EXISTS idx_bar_owner_date
     ON barcodes (user_id, created_at);
 
--- Deleting a short link, QR code, or barcode cascades to its analytics events.
+-- Deleting a short URL, QR code, or barcode cascades to its analytics events.
 CREATE TABLE analytics (
     event_id BIGSERIAL,
-    shortlink_id INTEGER CONSTRAINT analytics_shortlink_id_fkey
-        REFERENCES short_urls(shortlink_id) ON DELETE CASCADE,
-    qrcode_id INTEGER CONSTRAINT analytics_qrcode_id_fkey
+    short_url_id INTEGER CONSTRAINT fk_analytics_click_to_short_url
+        REFERENCES short_urls(short_url_id) ON DELETE CASCADE,
+    qrcode_id INTEGER CONSTRAINT fk_analytics_scan_to_qr_code
         REFERENCES qrcodes(qrcode_id) ON DELETE CASCADE,
-    barcode_id INTEGER CONSTRAINT analytics_barcode_id_fkey
+    barcode_id INTEGER CONSTRAINT fk_analytics_scan_to_barcode
         REFERENCES barcodes(barcode_id) ON DELETE CASCADE,
     event_type TEXT NOT NULL,
     event_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -244,15 +246,15 @@ CREATE TABLE analytics (
         CHECK (device_type IN ('desktop', 'mobile', 'tablet', 'other')),
     CONSTRAINT analytics_pkey PRIMARY KEY (event_id),
 
-    CONSTRAINT analytics_one_resource_check CHECK (num_nonnulls(shortlink_id, qrcode_id, barcode_id) = 1),
-    CONSTRAINT analytics_event_type_check CHECK ((event_type = 'click' AND shortlink_id IS NOT NULL)
-        OR (event_type = 'scan' AND shortlink_id IS NULL))
+    CONSTRAINT analytics_one_resource_check CHECK (num_nonnulls(short_url_id, qrcode_id, barcode_id) = 1),
+    CONSTRAINT analytics_event_type_check CHECK ((event_type = 'click' AND short_url_id IS NOT NULL)
+        OR (event_type = 'scan' AND short_url_id IS NULL))
 );
 
--- Find clicks for one short link within a date range.
+-- Find clicks for one short URL within a date range.
 CREATE INDEX IF NOT EXISTS idx_event_link_date
-    ON analytics (shortlink_id, event_date)
-    WHERE shortlink_id IS NOT NULL;
+    ON analytics (short_url_id, event_date)
+    WHERE short_url_id IS NOT NULL;
 -- Find scans for one QR code within a date range.
 CREATE INDEX IF NOT EXISTS idx_event_qr_date
     ON analytics (qrcode_id, event_date)
@@ -274,7 +276,7 @@ CREATE TABLE app_grants (
     CONSTRAINT app_grants_app_check CHECK (app_key IN ('browser_extension', 'zapier')),
     CONSTRAINT app_grants_scopes_check CHECK (
         cardinality(scopes) > 0
-        AND scopes <@ ARRAY['short_links:create', 'qr_codes:create', 'barcodes:create']::TEXT[]
+        AND scopes <@ ARRAY['short_urls:create', 'qr_codes:create', 'barcodes:create']::TEXT[]
     ),
     CONSTRAINT app_grants_revoked_at_check CHECK (revoked_at >= created_at)
 );
@@ -335,7 +337,7 @@ CREATE TABLE bulk_jobs (
     CONSTRAINT bulk_jobs_pkey PRIMARY KEY (job_id),
     CONSTRAINT bulk_job_request_key UNIQUE (user_id, idempotency_key),
     CONSTRAINT bulk_job_hash_check CHECK (request_hash COLLATE "C" ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT bulk_job_output_type_check CHECK (output_type IN ('short-links', 'qr-codes', 'barcodes')),
+    CONSTRAINT bulk_job_output_type_check CHECK (output_type IN ('short-urls', 'qr-codes', 'barcodes')),
     CONSTRAINT bulk_job_defaults_check CHECK (jsonb_typeof(batch_defaults) = 'object'),
     CONSTRAINT bulk_job_status_check CHECK (status IN ('queued', 'processing', 'completed')),
     CONSTRAINT bulk_job_completion_check CHECK ((status = 'completed') = (completed_at IS NOT NULL))
@@ -346,18 +348,14 @@ CREATE TABLE bulk_upload_rows (
     row_number INTEGER,
     row_input JSONB NOT NULL,
     status TEXT NOT NULL DEFAULT 'queued',
-    output_item_id INTEGER,
-    output_url TEXT,
+    short_url_id INTEGER REFERENCES short_urls(short_url_id) ON DELETE SET NULL,
+    qrcode_id INTEGER REFERENCES qrcodes(qrcode_id) ON DELETE SET NULL,
+    barcode_id INTEGER REFERENCES barcodes(barcode_id) ON DELETE SET NULL,
     error JSONB,
     CONSTRAINT bulk_upload_rows_pkey PRIMARY KEY (job_id, row_number),
     CONSTRAINT bulk_row_number_check CHECK (row_number > 0),
     CONSTRAINT bulk_row_input_check CHECK (jsonb_typeof(row_input) = 'object'),
-    CONSTRAINT bulk_row_status_check CHECK (status IN ('queued', 'processing', 'created', 'reused', 'failed')),
-    CONSTRAINT bulk_row_result_check CHECK (
-        (status IN ('created', 'reused') AND output_item_id > 0 AND output_item_id IS NOT NULL AND output_url IS NOT NULL AND error IS NULL)
-        OR (status = 'failed' AND output_item_id IS NULL AND output_url IS NULL AND error IS NOT NULL AND jsonb_typeof(error) = 'object')
-        OR (status IN ('queued', 'processing') AND output_item_id IS NULL AND output_url IS NULL AND error IS NULL)
-    )
+    CONSTRAINT bulk_row_status_check CHECK (status IN ('queued', 'processing', 'created', 'reused', 'failed'))
 );
 
 -- List rows by status and aggregate progress for a batch.
