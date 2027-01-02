@@ -112,6 +112,10 @@ username=alex&password=example-password
 
 **Purpose** — Sign in with a verified Google identity or register a new LoafLink account.
 
+**Browser redirect flow** — Open `GET /auth/google/login` in the browser. The server redirects to Google and checks the OAuth state and ID token when Google returns to `GET /auth/google/callback`. The callback returns the LoafLink session token and user information as JSON. Open the login URL directly in the browser so Google can redirect back to it. For a new account, the username is based on the email address before `@`; if it is already taken, the server adds a number such as `_2`.
+
+The local callback defaults to `http://localhost:8000/auth/google/callback`. Add that exact URL under the OAuth client's Authorized redirect URIs in Google Cloud. Set `GOOGLE_REDIRECT_URI` when using a different deployment address. The short-lived OAuth state is stored in a signed, HTTP-only session cookie.
+
 **Endpoint** — `/auth/google`
 
 **Method** — `POST`
@@ -122,8 +126,7 @@ username=alex&password=example-password
 
 ```json
 {
-  "id_token": "example_google_id_token",
-  "username": "alex-google"
+  "id_token": "example_google_id_token"
 }
 ```
 
@@ -132,7 +135,6 @@ username=alex&password=example-password
 | Field      | Rule                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `id_token` | Always required. Send a non-empty string. FastAPI verifies the Google token before using its identity claims.                         |
-| `username` | Required only for first-time registration. Follow the same username rules as local registration. Returning users can omit this field. |
 
 **Response**
 
@@ -1770,7 +1772,9 @@ Record the revocation time. A later request for the same owned, already revoked 
 | `APP_ACCESS_TOKEN_TTL`         | Lifetime of an integration access token                                    |
 | `APP_REFRESH_TOKEN_TTL`        | Lifetime of an integration refresh token                                   |
 | `GOOGLE_CLIENT_ID`             | Google ID token audience                                                   |
-| `SESSION_SIGNING_SECRET`       | Key used to sign LoafLink session tokens                                   |
+| `GOOGLE_CLIENT_SECRET`         | OAuth client secret for the browser redirect flow                         |
+| `GOOGLE_REDIRECT_URI`          | Exact Google callback URL; defaults to `http://localhost:8000/auth/google/callback` |
+| `LOAFLINK_TOKEN_SECRET`        | Key used to sign LoafLink tokens and the short-lived Google OAuth session cookie |
 
 ## Title Handling
 

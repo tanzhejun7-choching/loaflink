@@ -8,8 +8,12 @@ from passlib.context import CryptContext
 from jose import jwt
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
+from authlib.integrations.base_client.errors import OAuthError
+from authlib.integrations.starlette_client import OAuth
+from httpx import HTTPError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from google.auth.exceptions import GoogleAuthError
@@ -34,17 +38,23 @@ token_dependency = Annotated[str | None, Depends(oauth2_bearer)]
 # ---------- JWT and Password Settings ----------
 SECRET_KEY = os.environ["LOAFLINK_TOKEN_SECRET"]
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
+GOOGLE_REDIRECT_URI = os.environ.get("GOOGLE_REDIRECT_URI", "http://localhost:8000/auth/google/callback")
 ALGORITHM = "HS256"
 SESSION_LIFETIME = timedelta(days=30)
 
 bcrypt_context = CryptContext(schemes=["bcrypt"], bcrypt__truncate_error=True)
 
-# ---------- Authentication Data Types ----------
-# Token is the response body returned by POST /auth/token.
-class Token(BaseModel):
-    access_token: str = Field(examples=["your-access-token"])
-    token_type: str = Field(examples=["bearer"])
+oauth = OAuth()
+oauth.register(
+    name="google",
+    client_id=GOOGLE_CLIENT_ID,
+    client_secret=GOOGLE_CLIENT_SECRET,
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid email profile"},
+)
 
+# ---------- Verify username and password ----------
 def authenticate_user(db: db_dependency,
                       username: str,
                       password: str) -> Users:
@@ -195,11 +205,11 @@ user_dependency = Annotated[Users, Depends(get_current_user)]
 
 
 # --------------------------------------
-# sign in with Google
+# Google sign-in: the frontend sends a Google ID token to POST /google.
+# The browser redirect endpoints below provide a separate OAuth login flow.
 # --------------------------------------
 class GoogleSignInRequest(BaseModel):
     id_token: str = Field(..., min_length=1, examples=["your-google-id-token"])
-    username: str | None = Field(None, min_length=3, max_length=50, examples=["user1"])
 
 
 class GoogleUserResponse(BaseModel):
@@ -214,39 +224,35 @@ class GoogleSignInResponse(UserToken):
     user: GoogleUserResponse
 
 
-@router.post("/google", response_model=GoogleSignInResponse)
-async def sign_in_with_google(body: GoogleSignInRequest,
-                              response: Response,
-                              db: db_dependency) -> GoogleSignInResponse:
-    if not GOOGLE_CLIENT_ID:
-        raise HTTPException(503, "Google sign-in is not configured")
 
-    try:
-        claims = google_id_token.verify_oauth2_token(
-            body.id_token, GoogleRequest(), GOOGLE_CLIENT_ID
-        )
-    except (ValueError, GoogleAuthError):
-        raise HTTPException(401, "Invalid Google ID token")
 
+def google_account_login(claims: dict, db, response: Response) -> GoogleSignInResponse:
+    """Find or create the Google user, then issue a normal LoafLink session."""
     google_sub, email = claims.get("sub"), claims.get("email")
     if not google_sub or not email or claims.get("email_verified") is not True:
         raise HTTPException(401, "Google account must have a verified email")
 
-    user_query = select(Users).where(
+    # Google's subject identifies the account even if its email changes.
+    user = db.execute(select(Users).where(
         Users.auth_provider == "google", Users.auth_provider_id == google_sub
-    )
-    user = db.execute(user_query).scalar_one_or_none()
+    )).scalar_one_or_none()
     created = user is None
 
     if user is None:
         if db.execute(select(Users.user_id).where(Users.email == email)).scalar_one_or_none():
             raise HTTPException(409, "Email belongs to an existing account; link Google while signed in")
-        if not body.username or any(char.isspace() for char in body.username):
-            raise HTTPException(422, "A username without spaces or other whitespace is required for first-time Google sign-in")
-        if db.execute(select(Users.user_id).where(Users.username == body.username)).scalar_one_or_none():
-            raise HTTPException(409, "Username already registered")
+        # Start with the email name and add a number if another user has it.
+        base = "".join(char for char in email.split("@", 1)[0] if not char.isspace())[:50]
+        if len(base) < 3:
+            base = f"{base}user"
+        username = base
+        number = 2
+        while db.execute(select(Users.user_id).where(Users.username == username)).scalar_one_or_none():
+            suffix = f"_{number}"
+            username = f"{base[:50 - len(suffix)]}{suffix}"
+            number += 1
 
-        user = Users(username=body.username, email=email, auth_provider="google",
+        user = Users(username=username, email=email, auth_provider="google",
                      auth_provider_id=google_sub, is_verified=True)
         db.add(user)
         try:
@@ -258,12 +264,67 @@ async def sign_in_with_google(body: GoogleSignInRequest,
     if not user.is_active:
         raise HTTPException(401, "Account is inactive")
 
+    # Return a LoafLink access token for subsequent authenticated API requests.
     token = issue_account_token(db, user)
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    response.headers["Cache-Control"] = "no-store"
     return GoogleSignInResponse(
         **token.model_dump(),
         user=GoogleUserResponse.model_validate(user, from_attributes=True),
     )
+
+
+@router.post("/google", response_model=GoogleSignInResponse)
+async def sign_in_with_google(body: GoogleSignInRequest,
+                              response: Response,
+                              db: db_dependency) -> GoogleSignInResponse:
+    """Sign in with an ID token obtained by a frontend Google sign-in button."""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(503, "Google sign-in is not configured")
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            body.id_token, GoogleRequest(), GOOGLE_CLIENT_ID
+        )
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(401, "Invalid Google ID token")
+    return google_account_login(claims, db, response)
+
+
+# Alternative browser-based OAuth flow: redirect to Google, then handle its callback.
+@router.get("/google/login")
+async def start_google_login(
+    request: Request,
+):
+    """Redirect the browser to Google to sign in."""
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        raise HTTPException(503, "Google sign-in is not configured")
+    callback_url = urlsplit(GOOGLE_REDIRECT_URI)
+    if (request.url.scheme, request.url.netloc) != (callback_url.scheme, callback_url.netloc):
+        raise HTTPException(
+            400,
+            f"Open Google login at {callback_url.scheme}://{callback_url.netloc}/auth/google/login",
+        )
+
+    try:
+        return await oauth.google.authorize_redirect(request, GOOGLE_REDIRECT_URI)
+    except HTTPError:
+        raise HTTPException(502, "Could not contact Google; please try again")
+
+
+@router.get("/google/callback", response_model=GoogleSignInResponse)
+async def google_callback(request: Request, response: Response, db: db_dependency) -> GoogleSignInResponse:
+    """Verify Google's response and sign the user in."""
+    try:
+        token = await oauth.google.authorize_access_token(request)
+    except OAuthError:
+        raise HTTPException(401, "Google sign-in was cancelled or the login session expired")
+    except HTTPError:
+        raise HTTPException(502, "Could not contact Google; please try again")
+
+    claims = token.get("userinfo")
+    if not claims:
+        raise HTTPException(401, "Google did not return a verified identity")
+    return google_account_login(claims, db, response)
 
 
 # --------------------------------------
